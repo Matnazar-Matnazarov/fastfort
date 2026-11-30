@@ -45,6 +45,7 @@ from fastfort.ui.renderer import Renderer
 from fastfort.ui.theming import Theme
 
 from . import hierarchy
+from .account import AccountViews, register_account_routes
 from .api_tokens import REVOKE_ACTION
 from .auth_views import build_auth_router
 from .dashboard import Context as DashboardContext
@@ -283,6 +284,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             "user_identity": _user_identity(fort, user),
             "is_superuser": user is not None and fort.user_config.is_superuser(user),
             "logout_url": f"{admin_url}/logout",
+            "account_url": f"{admin_url}/account",
             "csrf_field": auth.csrf.field_name,
             "csrf_token": request.scope.get("fastfort_csrf", ""),
             "settings": settings,
@@ -578,6 +580,24 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 ),
             },
         )
+
+    # -- the signed-in person's own account ----------------------------------
+
+    # Before every `/{model_key}/` route, so a model keyed "account" cannot
+    # shadow it -- see `register_account_routes`.
+    register_account_routes(
+        router,
+        AccountViews(
+            fort=fort,
+            auth=auth,
+            notices=notices,
+            base_context=base_context,
+            page=page,
+            redirect=redirect,
+            verify_csrf=verify_csrf,
+            translator_for=translator_for,
+        ),
+    )
 
     # -- dashboard ----------------------------------------------------------
 
@@ -1699,6 +1719,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
             )
             cleaned = form.bind(submitted)
             # Bound before anything is written, for the same reason as in
@@ -1824,6 +1845,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
                 locked=guard.locked_fields(
                     model_key, instance, actor=await fort.auth.current_user(request)
                 ),
@@ -1881,6 +1903,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
                 # The same names the form rendered read-only. Without it here a
                 # protected password could still be set by posting the field,
                 # which is the half of a read-only control that matters.
@@ -2416,7 +2439,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             except (ValidationError, AdapterError, ValueError) as exc:
                 await uow.rollback()
                 message = getattr(exc, "message", str(exc))
-                return redirect(target, notices.danger(f"The edit failed: {message}"))
+                return redirect(
+                    target,
+                    notices.danger(
+                        translate("The edit failed: {message}", message=translate(message))
+                    ),
+                )
 
         await emit_writes(request, written)
 
@@ -2437,6 +2465,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
         question: `/action` is told what to do and to which rows, while this
         arrives from a page that has already asked which field and what value.
         """
+        translate = translator_for(request)
         model_admin = _require_admin(admin_for, model_key)
         entry = fort.registry.entry_for_key(model_key)
         target = list_url(model_key)
@@ -2493,7 +2522,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 await uow.commit()
             except (AdapterError, ValidationError) as exc:
                 await uow.rollback()
-                return redirect(target, notices.danger(f"The edit failed: {exc.message}"))
+                return redirect(
+                    target,
+                    notices.danger(
+                        translate("The edit failed: {message}", message=translate(exc.message))
+                    ),
+                )
 
         await emit_writes(request, written)
 
