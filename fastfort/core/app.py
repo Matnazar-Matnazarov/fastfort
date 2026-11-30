@@ -603,6 +603,10 @@ class FastFort:
             return exc.to_response()
 
         app.add_exception_handler(LoginRequired, _login_required)
+
+        from fastfort.admin.errors import install_error_pages
+
+        install_error_pages(app, self.settings)
         app.add_middleware(SecurityHeadersMiddleware, settings=self.settings)
 
         # Added last, so it runs first: Starlette applies middleware in reverse.

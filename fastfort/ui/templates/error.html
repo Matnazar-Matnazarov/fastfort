@@ -1,0 +1,47 @@
+{#
+  What a browser sees when an admin address answers 404 or 403.
+
+  Standalone, like the sign-in page, rather than built on base.html: the shell
+  needs the signed-in user and the sidebar's model list, and an error can be
+  raised before the gate has resolved either -- the page that explains a
+  failure must not be able to fail for the same reason.
+#}
+<!doctype html>
+<html
+  lang="{{ language }}"
+  dir="{{ text_direction }}"
+  {% for name, value in theme.root_attributes().items() %}{{ name }}="{{ value }}" {% endfor %}
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="same-origin" />
+    <title>{{ heading }} · {{ _(settings.project_name) }}</title>
+    <link rel="icon" href="{{ theme.favicon_url or static_url + '/favicon.svg' }}" />
+    {% for stylesheet in stylesheets %}
+      <link rel="stylesheet" href="{{ stylesheet }}" />
+    {% endfor %}
+  </head>
+
+  <body class="ff-auth">
+    {{ ff_sprite() }}
+
+    <main class="ff-auth__panel">
+      <div class="ff-auth__brand">
+        <span class="ff-brand__mark" aria-hidden="true">{{ _(settings.project_name)[:1]|upper }}</span>
+        <span>{{ _(settings.project_name) }}</span>
+      </div>
+
+      <p class="ff-subtle">{{ status_code }}</p>
+      <h1 class="ff-h2">{{ heading }}</h1>
+      <p class="ff-muted ff-mt-2">{{ explanation }}</p>
+
+      <a class="ff-btn ff-btn--primary ff-w-full ff-mt-6" href="{{ home_url }}">
+        {{ _("Back to the dashboard") }}
+      </a>
+    </main>
+
+    <footer class="ff-auth__footer">FastFort {{ version }}</footer>
+  </body>
+</html>
