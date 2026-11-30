@@ -24,6 +24,7 @@ from .catalog import (
     clear_catalog_cache,
     is_rtl,
     negotiate_language,
+    translatable,
 )
 
 __all__ = [
@@ -38,4 +39,5 @@ __all__ = [
     "clear_catalog_cache",
     "is_rtl",
     "negotiate_language",
+    "translatable",
 ]

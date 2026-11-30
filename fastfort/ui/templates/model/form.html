@@ -89,7 +89,7 @@
       <span class="ff-help{% if field.help_is_for_no_script %} ff-no-js{% endif %}">{{ field.help_text }}</span>
     {% endif %}
     {% for message in field.errors %}
-      <span class="ff-error" role="alert">{{ message }}</span>
+      <span class="ff-error" role="alert">{{ _(message) }}</span>
     {% endfor %}
   </div>
 {% endmacro %}
@@ -186,7 +186,7 @@
         <div class="ff-alert__title">{{ _("This could not be saved") }}</div>
         <ul class="ff-mt-2">
           {% for message in form.non_field_errors %}
-            <li>{{ message }}</li>
+            <li>{{ _(message) }}</li>
           {% endfor %}
         </ul>
       </div>
@@ -321,7 +321,7 @@
                         />
                       {% endif %}
                       {% for message in cell.errors %}
-                        <span class="ff-error" role="alert">{{ message }}</span>
+                        <span class="ff-error" role="alert">{{ _(message) }}</span>
                       {% endfor %}
                     </td>
                   {% endfor %}

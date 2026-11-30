@@ -195,6 +195,19 @@ def negotiate_language(
     return DEFAULT_LANGUAGE
 
 
+def translatable(text: str, /) -> str:
+    """Mark `text` as a catalogue key without translating it here.
+
+    For a message composed far from any request -- a parser raising
+    "Enter a whole number." has no idea which language the page is in. The
+    page translates it as it renders; this marks the literal so the catalogue
+    test can see it, which a bare string in a `raise` is invisible to. Until
+    this existed, every validation message in the admin was English in all
+    eleven languages, and nothing failed.
+    """
+    return text
+
+
 @dataclass(frozen=True, slots=True)
 class Translator:
     """Translates source strings into one language."""
