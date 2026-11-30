@@ -10,6 +10,42 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-11-30
+
+The things a new installation trips over first: there was no page to change
+your own password, every validation message was English in all eleven
+languages, and a stale link inside the admin answered with raw JSON.
+
+### Added
+
+- **Your account.** `/admin/account`, from the account menu: change your own
+  password, with the current one asked for. The new hash signs out every other
+  session the account had; the one that made the change gets a fresh cookie.
+  It works for a project that never registered its user model, and with
+  `auth.allow_password_change=False` the form is replaced by the refusal and a
+  hand-made POST changes nothing.
+- **`fastfort changepassword`**, the way back in when that password is lost.
+  `--password-env` for scripts; there is no `--password`, which would leave
+  the secret in `ps`.
+- `fastfort.i18n.translatable`, which marks a message composed far from any
+  request so the catalogue test can see it.
+
+### Fixed
+
+- **Validation messages were English in every language.** "Enter a whole
+  number.", "This field is required." and the rest of the parsers' messages
+  are now translated where the form renders them, in all eleven catalogues;
+  so are the password policy's sentences, which carry numbers and are now
+  composed by the page's translator. "The edit failed: …" on a list or bulk
+  edit is translated too.
+- **A 404 inside the admin was a screen of JSON.** A browser asking for a
+  deleted row, an unknown model or a disabled feature now gets a page in the
+  admin's language with a way back to the dashboard. A script asking for JSON,
+  and every route outside the admin's prefix, still gets the previous answer —
+  including a project's own `HTTPException` handler.
+- `fastfort._version` documented a `fastfort db upgrade` command that never
+  existed.
+
 ## [1.3.1] - 2026-11-07
 
 The admin on a phone: list rows as cards, an even toolbar, a one-row save bar.
@@ -1739,7 +1775,8 @@ The first release. Everything below is new, because there was nothing before it.
   installed environment, so the unpublished project itself is not treated as an
   unauditable dependency.
 
-[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.1.1...v1.2.0

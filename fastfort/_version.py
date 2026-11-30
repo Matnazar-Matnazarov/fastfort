@@ -9,8 +9,10 @@ from __future__ import annotations
 
 __all__ = ["SCHEMA_VERSION", "__version__"]
 
-__version__ = "1.3.1"
+__version__ = "1.3.2"
 
 #: Version of the database schema owned by FastFort. It moves independently of
-#: `__version__`; `fastfort db upgrade` migrates the database up to this number.
+#: `__version__`, and the changelog gives the migration whenever it does. (This
+#: used to promise a `fastfort db upgrade` command that never existed; the
+#: tables are created by the project's own migrations, from the mixins.)
 SCHEMA_VERSION = 1
