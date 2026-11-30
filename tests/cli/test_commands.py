@@ -373,3 +373,87 @@ def test_a_password_on_the_command_line_is_warned_about(fort: FastFort) -> None:
 
     assert result.exit_code == 0, result.output
     assert "--password-env" in result.output
+
+
+# ---------------------------------------------------------------------------
+# changepassword
+# ---------------------------------------------------------------------------
+
+
+async def test_changepassword_replaces_the_hash(
+    fort: FastFort, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """The way back in for whoever forgot the password that signs in."""
+    from fastfort.auth import verify_password
+
+    created = await run_async(
+        "createsuperuser",
+        "--app",
+        TARGET,
+        "--identity",
+        "lost@example.com",
+        "--password-env",
+        "FF_PASSWORD",
+        "--no-input",
+        FF_PASSWORD=PASSWORD,
+    )
+    assert created.exit_code == 0, created.output
+
+    result = await run_async(
+        "changepassword",
+        "--app",
+        TARGET,
+        "--identity",
+        "LOST@example.com",
+        "--password-env",
+        "FF_PASSWORD",
+        "--no-input",
+        FF_PASSWORD="a-replacement-passphrase",
+    )
+    assert result.exit_code == 0, result.output
+    assert "changed" in result.output
+
+    async with session_factory() as session:
+        user = (
+            await session.execute(sa.select(StaffUser).where(StaffUser.email == "lost@example.com"))
+        ).scalar_one()
+    assert verify_password("a-replacement-passphrase", user.hashed_password)
+    assert not verify_password(PASSWORD, user.hashed_password)
+
+
+def test_changepassword_names_an_unknown_account(fort: FastFort) -> None:
+    result = run(
+        "changepassword",
+        "--app",
+        TARGET,
+        "--identity",
+        "nobody@example.com",
+        "--password-env",
+        "FF_PASSWORD",
+        "--no-input",
+        FF_PASSWORD=PASSWORD,
+    )
+    assert result.exit_code == 1
+    assert "No single account" in result.output
+
+
+def test_changepassword_applies_the_password_policy(fort: FastFort) -> None:
+    result = run(
+        "changepassword",
+        "--app",
+        TARGET,
+        "--identity",
+        "nobody@example.com",
+        "--password-env",
+        "FF_PASSWORD",
+        "--no-input",
+        FF_PASSWORD="short",
+    )
+    assert result.exit_code == 1
+    assert "cannot be used" in result.output
+
+
+def test_changepassword_will_not_prompt_without_input(fort: FastFort) -> None:
+    result = run("changepassword", "--app", TARGET, "--no-input")
+    assert result.exit_code == 1
+    assert "required" in result.output

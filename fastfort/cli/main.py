@@ -1,8 +1,9 @@
 """The `fastfort` command.
 
-Four things a project needs before it can run an admin at all: a secret key, a
-first account to sign in with, a way to see whether the configuration is sound,
-and a way to see what is registered. Without the first two, a fresh install is
+Five things a project needs before it can run an admin at all: a secret key, a
+first account to sign in with, a way back in when that account's password is
+lost, a way to see whether the configuration is sound, and a way to see what is
+registered. Without the first two, a fresh install is
 unusable without writing a script -- which is the gap this closes.
 """
 
@@ -233,7 +234,10 @@ async def _create_superuser(fort: FastFort, identity: str, password: str) -> str
         if existing.total:
             raise FastFortError(
                 f"An account with {config.identity_field} {identity!r} already exists.",
-                hint="Use a different one, or change that account's password in the admin.",
+                hint=(
+                    "Use a different one, or reset that account's password with "
+                    f"`fastfort changepassword --identity {identity}`."
+                ),
             )
 
         values: dict[str, Any] = {
@@ -249,6 +253,95 @@ async def _create_superuser(fort: FastFort, identity: str, password: str) -> str
         await adapter.create(values)
 
     return identity
+
+
+@app.command("changepassword")
+def change_password(
+    app_target: AppOption = None,
+    identity: Annotated[str | None, typer.Option(help="Email or username.")] = None,
+    password_env: Annotated[
+        str | None,
+        typer.Option("--password-env", help="Name of an environment variable holding it."),
+    ] = None,
+    no_input: Annotated[
+        bool, typer.Option("--no-input", help="Never prompt; fail if something is missing.")
+    ] = False,
+) -> None:
+    """Set an account's password from the shell.
+
+    The way back in for the one person the admin cannot help: whoever forgot
+    the password that signs in to it. Every session the account had is signed
+    out, because the session stamp is derived from the hash this replaces.
+
+    There is no `--password`: the only reason to have one is scripting, and a
+    script has `--password-env`, which does not leave the secret in `ps`.
+    """
+    fort = _load(app_target)
+
+    try:
+        config = fort.user_config
+    except FastFortError as error:
+        _fail(error)
+        return
+
+    label = config.identity_field.replace("_", " ").capitalize()
+    if not identity:
+        if no_input:
+            _fail(FastFortError(f"{label} is required.", hint="Pass --identity."))
+        identity = typer.prompt(label)
+
+    password = os.environ.get(password_env) if password_env else None
+    if password_env and not password:
+        _fail(
+            FastFortError(
+                f"Environment variable {password_env!r} is empty or unset.",
+                hint=f"Set it before running, for example: {password_env}=... fastfort ...",
+            )
+        )
+    if not password:
+        if no_input:
+            _fail(
+                FastFortError(
+                    "A password is required.",
+                    hint="Pass --password-env with the name of a variable holding it.",
+                )
+            )
+        password = typer.prompt("New password", hide_input=True, confirmation_prompt=True)
+
+    try:
+        asyncio.run(_change_password(fort, identity, password or ""))
+    except FastFortError as error:
+        _fail(error)
+        return
+
+    typer.echo(f"{_GREEN}ok{_RESET}    password for {identity!r} changed.")
+
+
+async def _change_password(fort: FastFort, identity: str, password: str) -> None:
+    """Store a new hash for exactly one account, or say why not."""
+    from fastfort.auth.passwords import hash_password, validate_password
+    from fastfort.spec import Filter, FilterOperator, ListQuery
+
+    config = fort.user_config
+    validate_password(password, fort.settings.auth, identity=identity)
+
+    async with fort.backend.unit_of_work() as uow:
+        adapter = fort.backend.adapter(config.model, uow, key="fastfort.user")
+        found = await adapter.list(
+            ListQuery(
+                filters=(Filter(config.identity_field, FilterOperator.IEXACT, identity.strip()),),
+                page_size=2,
+            )
+        )
+        # Exactly one, for the reason sign-in insists on it: two rows matching
+        # an identity is a data problem, and picking one of them is a guess
+        # about whose password is being reset.
+        if len(found.items) != 1:
+            raise FastFortError(
+                f"No single account has {config.identity_field} {identity!r}.",
+                hint="Check the spelling, or list accounts in the admin.",
+            )
+        setattr(found.items[0], config.password_field, hash_password(password))
 
 
 def main() -> None:
