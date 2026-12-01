@@ -119,6 +119,11 @@ class AuthSettings(BaseModel):
     lockout_seconds: Annotated[int, Field(ge=1, le=86_400)] = 60
     lockout_window_seconds: Annotated[int, Field(ge=60, le=86_400)] = 900
 
+    #: The name an authenticator app files this account under. Empty means the
+    #: project name, which is what a person scrolling a list of twenty codes is
+    #: looking for.
+    totp_issuer: str = ""
+
     # -- what the admin may do to accounts ---------------------------------
     #
     # All four default to True, which is what the admin has always done: an

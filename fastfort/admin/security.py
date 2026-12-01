@@ -198,6 +198,33 @@ def set_session_cookie(response: Response, value: str, settings: FastFortSetting
     )
 
 
+#: The half-finished sign-in: a password proved, a code still owed. Its own
+#: name, so nothing that reads the session cookie can mistake it for one.
+PENDING_COOKIE = "ff_two_factor"
+
+
+def set_pending_cookie(response: Response, value: str, settings: FastFortSettings) -> None:
+    """Carry a correct password to the code page, for five minutes and no more."""
+    from fastfort.auth.service import PENDING_TTL
+
+    security = settings.security
+    response.set_cookie(
+        PENDING_COOKIE,
+        value,
+        max_age=PENDING_TTL,
+        path=security.cookie_path,
+        domain=security.cookie_domain,
+        secure=security.cookie_secure,
+        httponly=True,
+        samesite=security.cookie_samesite,
+    )
+
+
+def clear_pending_cookie(response: Response, settings: FastFortSettings) -> None:
+    security = settings.security
+    response.delete_cookie(PENDING_COOKIE, path=security.cookie_path, domain=security.cookie_domain)
+
+
 def clear_session_cookie(response: Response, settings: FastFortSettings) -> None:
     security = settings.security
     response.delete_cookie(

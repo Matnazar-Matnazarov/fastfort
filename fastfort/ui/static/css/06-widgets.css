@@ -3383,3 +3383,53 @@ a.ff-upload__name {
   align-items: center;
   gap: var(--ff-space-2);
 }
+
+/* Six digits read best spaced and in figures of one width, the way the app on
+   the phone beside the keyboard shows them. */
+.ff-input--code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-size: var(--ff-text-lg);
+}
+
+.ff-account-card .ff-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ff-space-3);
+}
+
+/* The QR code beside the key it encodes. The quiet zone is painted here
+   rather than in the SVG, so dark mode keeps the code dark on light: the
+   only way round a phone's camera reads it. */
+.ff-totp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ff-space-5);
+}
+
+.ff-totp__qr {
+  inline-size: 10rem;
+  padding: var(--ff-space-2);
+  border-radius: var(--ff-radius-md);
+  background: #fff;
+  color: #000;
+}
+
+.ff-totp__qr svg {
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.ff-totp__key {
+  display: grid;
+  gap: var(--ff-space-2);
+}
+
+.ff-totp__secret {
+  font-size: var(--ff-text-md);
+  letter-spacing: 0.08em;
+  word-break: break-all;
+}

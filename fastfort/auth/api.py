@@ -159,6 +159,7 @@ def build_auth_router(fort: FastFort) -> APIRouter:
         request: Request,
         identity: Annotated[str, Form()],
         password: Annotated[str, Form()],
+        otp: Annotated[str | None, Form()] = None,
     ) -> TokenResponse:
         """Exchange a password for a pair of tokens.
 
@@ -178,6 +179,10 @@ def build_auth_router(fort: FastFort) -> APIRouter:
                 address=fort.auth.client_address(request),
                 request=request,
                 require_staff=settings.auth.api_requires_staff,
+                # An account with two-step verification owes its code here too;
+                # without it the answer is the same generic refusal a wrong
+                # password gets.
+                otp=otp,
             )
         except SecurityError as error:
             # 401 with the generic message `authenticate` chose. It does not say

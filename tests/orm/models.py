@@ -169,6 +169,9 @@ class StaffUser(Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     is_staff: Mapped[bool] = mapped_column(default=True)
     is_superuser: Mapped[bool] = mapped_column(default=False)
+    # Detected by name, which turns two-step sign-in on for this model. Null
+    # for every account until one enrols, so no other test notices it.
+    totp_secret: Mapped[str | None] = mapped_column(sa.String(64), default=None)
 
     # What the dashboard's signups chart counts. Every real user model records
     # this; without it here the chart's only coverage would be its own unit

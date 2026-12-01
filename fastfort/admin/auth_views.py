@@ -28,9 +28,12 @@ from fastfort.ui.theming import Theme
 
 from .security import (
     LANGUAGE_COOKIE,
+    PENDING_COOKIE,
+    clear_pending_cookie,
     clear_session_cookie,
     safe_next_url,
     set_csrf_cookie,
+    set_pending_cookie,
     set_session_cookie,
 )
 
@@ -59,19 +62,8 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
 
     router = APIRouter(tags=["fastfort-auth"])
 
-    def page(
-        request: Request,
-        *,
-        csrf_token: str,
-        next_url: str,
-        identity: str = "",
-        error: str | None = None,
-        error_hint: str | None = None,
-        status_code: int = 200,
-    ) -> HTMLResponse:
-        theme = Theme.from_settings(settings.ui)
-        identity_field = _identity_field(fort)
-        translator = Translator(
+    def translator_for(request: Request) -> Translator:
+        return Translator(
             negotiate_language(
                 chosen=request.cookies.get(LANGUAGE_COOKIE),
                 configured=settings.ui.language,
@@ -82,8 +74,25 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
             # translations, which reads as the language switcher being broken.
             project_dir=settings.ui.locale_dir,
         )
+
+    def page(
+        request: Request,
+        *,
+        csrf_token: str,
+        next_url: str,
+        identity: str = "",
+        error: str | None = None,
+        error_hint: str | None = None,
+        status_code: int = 200,
+        step: str = "password",
+    ) -> HTMLResponse:
+        theme = Theme.from_settings(settings.ui)
+        identity_field = _identity_field(fort)
+        translator = translator_for(request)
         body = renderer.render(
             "auth/login.html",
+            step=step,
+            verify_url=f"{login_url}/verify",
             settings=settings,
             theme=theme,
             _=translator,
@@ -141,9 +150,10 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
         # still hold pages carrying this value.
         held_token = auth.csrf.ensure(request.cookies.get(auth.csrf.cookie_name))
 
-        def rejected(error: str, hint: str | None = None) -> HTMLResponse:
+        def rejected(exc: SecurityError) -> HTMLResponse:
             # 200, not 401: this is a rendered form, and a 401 invites the browser
             # to pop its own basic-auth dialog.
+            error, hint = exc.translate_with(translator_for(request))
             return page(
                 request,
                 csrf_token=held_token,
@@ -161,7 +171,7 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
                 ),
             )
         except SecurityError as exc:
-            return rejected(exc.message, exc.hint)
+            return rejected(exc)
 
         try:
             result = await auth.authenticate(
@@ -169,9 +179,21 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
                 password=password,
                 address=auth.client_address(request),
                 request=request,
+                allow_pending=True,
             )
         except SecurityError as exc:
-            return rejected(exc.message, exc.hint)
+            return rejected(exc)
+
+        if result.pending:
+            # The password was right and a code is still owed. No session yet:
+            # the pending cookie is good for one thing, the code page, and for
+            # five minutes. `next` rides along in the query string, where the
+            # code page re-checks it exactly as this one did.
+            pending = RedirectResponse(
+                f"{login_url}/verify?next={quote(next_url, safe='/')}", status_code=303
+            )
+            set_pending_cookie(pending, result.pending, settings)
+            return pending
 
         # 303 so the browser follows with GET and the password is not left in a
         # resubmittable POST.
@@ -179,6 +201,56 @@ def build_auth_router(fort: FastFort, auth: AdminAuth, renderer: Renderer) -> AP
         set_session_cookie(response, result.session_cookie, settings)
         # Rotated here and only here: a CSRF token planted before authentication
         # would otherwise survive into the authenticated session.
+        set_csrf_cookie(response, auth.csrf.issue(), settings, auth.csrf.cookie_name)
+        return response
+
+    @router.get("/login/verify", response_class=HTMLResponse, name="fastfort:login-verify")
+    async def verify_form(request: Request) -> Any:
+        next_url = safe_next_url(request.query_params.get("next"), fallback=f"{admin_url}/")
+        if not request.cookies.get(PENDING_COOKIE):
+            return RedirectResponse(login_url, status_code=303)
+        return page(
+            request,
+            csrf_token=auth.csrf.ensure(request.cookies.get(auth.csrf.cookie_name)),
+            next_url=next_url,
+            step="code",
+        )
+
+    @router.post("/login/verify", name="fastfort:login-verify-submit")
+    async def verify_submit(request: Request) -> Any:
+        """The second step: six digits from the authenticator app."""
+        form = dict(await request.form())
+        next_url = safe_next_url(str(form.get("next", "")), fallback=f"{admin_url}/")
+        held_token = auth.csrf.ensure(request.cookies.get(auth.csrf.cookie_name))
+        translate = translator_for(request)
+
+        try:
+            auth.csrf.verify(
+                cookie=request.cookies.get(auth.csrf.cookie_name),
+                submitted=auth.csrf.token_from(
+                    {k: str(v) for k, v in form.items()}, dict(request.headers)
+                ),
+            )
+            result = await auth.complete_second_factor(
+                pending=request.cookies.get(PENDING_COOKIE),
+                code=str(form.get("code", "")),
+                address=auth.client_address(request),
+                request=request,
+            )
+        except SecurityError as exc:
+            error, hint = exc.translate_with(translate)
+            return page(
+                request,
+                csrf_token=held_token,
+                next_url=next_url,
+                error=error,
+                error_hint=hint,
+                step="code",
+            )
+
+        response = RedirectResponse(next_url, status_code=303)
+        set_session_cookie(response, result.session_cookie, settings)
+        clear_pending_cookie(response, settings)
         set_csrf_cookie(response, auth.csrf.issue(), settings, auth.csrf.cookie_name)
         return response
 

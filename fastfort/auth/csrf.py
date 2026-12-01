@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from fastfort.core.exceptions import SecurityError
+from fastfort.i18n import translatable
 
 if TYPE_CHECKING:
     from fastfort.core.settings import FastFortSettings
@@ -95,24 +96,25 @@ class CsrfProtection:
 
         if not cookie or not submitted:
             raise SecurityError(
-                "This form is missing its security token.",
-                hint="Reload the page and try again. If it keeps happening, check "
-                "that cookies are not being blocked.",
+                translatable("This form is missing its security token."),
+                hint=translatable(
+                    "Reload the page and try again. If it keeps happening, check that cookies are not being blocked."  # noqa: E501 -- one literal, so the catalogue scanner sees it whole
+                ),
             )
 
         # Compared before unsigning, so a mismatch costs nothing extra.
         if not hmac.compare_digest(cookie, submitted):
             raise SecurityError(
-                "This form's security token does not match this session.",
-                hint="Reload the page and submit it again.",
+                translatable("This form's security token does not match this session."),
+                hint=translatable("Reload the page and submit it again."),
             )
 
         try:
             self._serializer.loads(cookie, max_age=MAX_AGE)
         except BadSignature as exc:
             raise SecurityError(
-                "This form's security token is not valid.",
-                hint="Reload the page and submit it again.",
+                translatable("This form's security token is not valid."),
+                hint=translatable("Reload the page and submit it again."),
             ) from exc
 
     def token_from(self, form: dict[str, str], headers: dict[str, str]) -> str | None:

@@ -16,10 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+
 from fastfort.core.exceptions import SecurityError
 from fastfort.core.hooks import Hook
+from fastfort.i18n import translatable
 from fastfort.spec import Filter, FilterOperator, ListQuery
 
+from . import totp
 from .addresses import client_address
 from .csrf import CsrfProtection
 from .lockout import Lockout, LockoutStore
@@ -38,7 +42,20 @@ __all__ = ["AdminAuth", "AuthResult"]
 #: Worded without naming the admin, because the same call now answers the token
 #: endpoint as well, where `require_staff` is off and "an account that can use
 #: the admin" would be describing a check that was not performed.
-GENERIC_FAILURE = "Those credentials do not match an account that can sign in here."
+GENERIC_FAILURE = translatable("Those credentials do not match an account that can sign in here.")
+
+#: The second step's one message. Unlike the first it may be specific: whoever
+#: reads it has already proved the password, so there is no account to reveal.
+WRONG_CODE = translatable("That code is not right. Check the time on your phone, and try again.")
+
+#: How long a correct password stays good for while the code is typed. Long
+#: enough to find a phone, short enough that a stolen half-finished sign-in is
+#: worthless by the time anybody could use it.
+PENDING_TTL = 300
+
+#: Domain separation from the session cookie, which is signed with the same key:
+#: a half-finished sign-in must never verify as a finished one.
+_PENDING_SALT = "fastfort.admin.two-factor"
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +64,10 @@ class AuthResult:
 
     user: Any
     session_cookie: str
+    #: Set instead of `session_cookie` when the password was right and the
+    #: account still owes a second factor: the signed value the code page
+    #: carries forward. Never a session.
+    pending: str = ""
 
 
 class AdminAuth:
@@ -57,6 +78,10 @@ class AdminAuth:
         self.sessions = SessionCodec(fort.settings)
         self.csrf = CsrfProtection(fort.settings)
         self.lockout = Lockout(fort.settings.auth, lockout_store)
+        self.used_codes = totp.UsedCodes()
+        self._pending = URLSafeTimedSerializer(
+            fort.settings.secret_key.get_secret_value(), salt=_PENDING_SALT
+        )
 
     # -- signing in ---------------------------------------------------------
 
@@ -68,6 +93,8 @@ class AdminAuth:
         address: str,
         request: Request | None = None,
         require_staff: bool = True,
+        otp: str | None = None,
+        allow_pending: bool = False,
     ) -> AuthResult:
         """Verify credentials, or raise `SecurityError` with a generic message.
 
@@ -77,13 +104,17 @@ class AdminAuth:
         otherwise, because an ordinary customer authenticating against an API is
         not asking to be let into the admin and should not have to be staff to
         be told their password was right.
+
+        An account with a TOTP secret owes a second factor. The admin passes
+        `allow_pending` and gets a `pending` result to carry to the code page;
+        the token API passes the `otp` it was sent, and without one the sign-in
+        fails with the generic message -- an API that issued tokens on a
+        password alone would make the second factor optional for anyone who
+        knew to ask for a token instead.
         """
         state = await self.lockout.check(address=address, identity=identity)
         if state.locked:
-            raise SecurityError(
-                "Too many failed attempts. Try again shortly.",
-                hint=f"Wait about {state.retry_after} seconds before trying again.",
-            )
+            raise _locked(state.retry_after)
 
         user = await self._find_user(identity)
         config = self._fort.user_config
@@ -106,14 +137,34 @@ class AdminAuth:
             )
             raise SecurityError(GENERIC_FAILURE)
 
-        await self.lockout.record_success(address=address, identity=identity)
-
         # Raising the cost parameters should upgrade accounts as people sign in,
-        # rather than never.
+        # rather than never. Before the second factor, so the stamp a pending
+        # sign-in carries is the one the finished session will match.
         if needs_rehash(stored_hash):
             await self._store_password_hash(user, hash_password(password))
             stored_hash = config.password_hash_of(user)
 
+        secret = config.totp_secret_of(user)
+        if secret:
+            if otp is None and allow_pending:
+                return AuthResult(
+                    user=user,
+                    session_cookie="",
+                    pending=self._pending.dumps(
+                        {
+                            "uid": str(getattr(user, config.id_field)),
+                            "st": self.sessions.stamp_for(stored_hash),
+                        }
+                    ),
+                )
+            if not self._accept_code(user, secret, otp or ""):
+                await self.lockout.record_failure(address=address, identity=identity)
+                await self._fort.hooks.emit(
+                    Hook.LOGIN_FAILED, request=request, identity=identity, reason="second_factor"
+                )
+                raise SecurityError(GENERIC_FAILURE)
+
+        await self.lockout.record_success(address=address, identity=identity)
         await self._fort.hooks.emit(Hook.USER_LOGGED_IN, request=request, user=user)
         return AuthResult(
             user=user,
@@ -121,6 +172,82 @@ class AdminAuth:
                 user_id=getattr(user, config.id_field), password_hash=stored_hash
             ),
         )
+
+    async def complete_second_factor(
+        self, *, pending: str | None, code: str, address: str, request: Request | None = None
+    ) -> AuthResult:
+        """Finish a sign-in the password started, or raise `SecurityError`.
+
+        The pending value proves the password was right within the last five
+        minutes; it is re-checked against the account's current password stamp,
+        so a password changed in between voids it. Wrong codes count against
+        the same lockout as wrong passwords, keyed on the account, because six
+        digits are a million guesses and a lockout is what makes that a lot.
+        """
+        try:
+            payload = self._pending.loads(pending or "", max_age=PENDING_TTL)
+        except (BadSignature, Exception):
+            payload = None
+        if not isinstance(payload, dict) or not isinstance(payload.get("uid"), str):
+            raise SecurityError(
+                translatable("Your sign-in expired before the code arrived."),
+                hint=translatable("Sign in again with your password."),
+            )
+
+        config = self._fort.user_config
+        user = await self._get_user(payload["uid"])
+        if (
+            user is None
+            or not config.is_active(user)
+            or not config.is_staff(user)
+            or not self.sessions.matches(
+                self.sessions.read_stamp(payload.get("st")), config.password_hash_of(user)
+            )
+        ):
+            raise SecurityError(
+                translatable("Your sign-in expired before the code arrived."),
+                hint=translatable("Sign in again with your password."),
+            )
+
+        identity = config.identity_of(user)
+        state = await self.lockout.check(address=address, identity=identity)
+        if state.locked:
+            raise _locked(state.retry_after)
+
+        if not self._accept_code(user, config.totp_secret_of(user), code):
+            await self.lockout.record_failure(address=address, identity=identity)
+            await self._fort.hooks.emit(
+                Hook.LOGIN_FAILED, request=request, identity=identity, reason="second_factor"
+            )
+            raise SecurityError(WRONG_CODE)
+
+        await self.lockout.record_success(address=address, identity=identity)
+        await self._fort.hooks.emit(Hook.USER_LOGGED_IN, request=request, user=user)
+        return AuthResult(
+            user=user,
+            session_cookie=self.sessions.issue(
+                user_id=getattr(user, config.id_field),
+                password_hash=config.password_hash_of(user),
+            ),
+        )
+
+    def _accept_code(self, user: Any, secret: str, code: str) -> bool:
+        """Whether `code` is current for `secret` and has not been used before."""
+        counter = totp.verify(secret, code)
+        if counter is None:
+            return False
+        account = str(getattr(user, self._fort.user_config.id_field))
+        return self.used_codes.accept(account, counter)
+
+    async def set_totp_secret(self, user: Any, secret: str | None) -> None:
+        """Store (or, with None, clear) an account's second factor."""
+        config = self._fort.user_config
+        async with self._fort.backend.unit_of_work() as uow:
+            adapter = self._fort.backend.adapter(config.model, uow, key="fastfort.user")
+            merged = await adapter.get((getattr(user, config.id_field),))
+            if merged is not None:
+                setattr(merged, config.totp_field, secret)
+        setattr(user, config.totp_field, secret)
 
     # -- reading the current user -------------------------------------------
 
@@ -213,6 +340,14 @@ class AdminAuth:
             if merged is not None:
                 setattr(merged, config.password_field, hashed)
         setattr(user, config.password_field, hashed)
+
+
+def _locked(retry_after: int) -> SecurityError:
+    return SecurityError(
+        translatable("Too many failed attempts. Try again shortly."),
+        hint=translatable("Wait about {seconds} seconds before trying again."),
+        placeholders={"seconds": retry_after},
+    )
 
 
 def _coerce_key(raw: str, field: Any) -> Any:

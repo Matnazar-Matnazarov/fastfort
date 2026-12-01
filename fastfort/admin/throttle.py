@@ -241,7 +241,9 @@ class RateLimitMiddleware:
         # `POST /auth/token` open would be a lock on one of two doors.
         self._auth_prefix = settings.auth_url if settings.auth.api_enabled else None
         self._login_paths = frozenset(
-            {f"{settings.admin.url}/login"}
+            # The code page too: six digits are a million guesses, and the
+            # lockout alone would let a botnet spread them across addresses.
+            {f"{settings.admin.url}/login", f"{settings.admin.url}/login/verify"}
             | ({f"{settings.auth_url}/token"} if settings.auth.api_enabled else set())
         )
         self._depth = settings.security.effective_forwarded_depth
