@@ -222,7 +222,7 @@ and the per-record timeline that renders it.~~ **Shipped** —
 feed. Values come from a new `Backend.snapshot`, which reads no database and
 omits sensitive columns, so the listener is safe past the commit on both ORMs.
 
-### 3.3 TOTP two-factor authentication
+### ~~3.3 TOTP two-factor authentication~~ — **shipped** in 1.3.3
 
 A redirect and a form — no JavaScript, no CSP exception, no new dependency
 beyond a TOTP library. Passkeys are the harder half and should not gate this
@@ -299,7 +299,7 @@ Not scheduled. Listed so the reasoning is on record.
 | ~~0.8.0~~ | ~~Audit log + timeline (3.2)~~ — **shipped**, with favourites |
 | ~~1.0~~ | ~~Stability promise~~ — **shipped**; TOTP and impersonation moved past it rather than holding it back |
 | ~~1.1~~ | ~~Django's save buttons, `save_as`, `save_on_top`, `date_hierarchy`, `prepopulated_fields`, `empty_value_display`~~ — **shipped** |
-| 1.2 | TOTP two-factor sign-in (3.3) |
+| ~~1.3.3~~ | ~~TOTP two-factor sign-in (3.3)~~ — **shipped** |
 | 1.3 | Impersonation (3.4), notification centre (3.5) |
 
 `fieldsets` leads because `inlines` renders better on top of it, and because it

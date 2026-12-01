@@ -9,7 +9,7 @@ from __future__ import annotations
 
 __all__ = ["SCHEMA_VERSION", "__version__"]
 
-__version__ = "1.3.2"
+__version__ = "1.3.3"
 
 #: Version of the database schema owned by FastFort. It moves independently of
 #: `__version__`, and the changelog gives the migration whenever it does. (This

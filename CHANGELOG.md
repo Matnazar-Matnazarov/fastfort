@@ -10,6 +10,43 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-01
+
+Two-step sign-in, and a sign-in page that speaks the admin's language.
+
+### Added
+
+- **TOTP two-step verification.** A user model with a nullable `totp_secret`
+  column (detected by name; `set_user_model(..., totp_field=...)` names
+  another) gets a *Two-step verification* card on *Your account*: a QR code
+  for any authenticator app, the key printed beside it for typing in, and a
+  code to confirm before anything is stored. After that, signing in asks for
+  the password and then for the code. RFC 6238 from the standard library;
+  the QR code needs the new `fastfort[totp]` extra (`segno`), and without it
+  the page shows the key alone.
+  - A code is good once: one replayed in its own ninety seconds is refused.
+  - Wrong codes count against the same lockout as wrong passwords, and the
+    code page is metered by the sign-in rate limit.
+  - A password proves itself for five minutes and is re-checked against the
+    account's password stamp, so a password changed meanwhile voids it.
+  - The token API takes an `otp` form field and refuses an enrolled account
+    without one, with the same generic message as a wrong password.
+  - Turning it off asks for the current password, not a code from the phone
+    that was lost. `fastfort reset-two-factor --identity …` for when the
+    password is gone too.
+  - `allow_password_change=False` refuses enrolment as well, so a public
+    demo's visitors cannot lock each other out of its shared account.
+- `AuthSettings.totp_issuer`, the name an authenticator app files the account
+  under; the project name by default.
+
+### Fixed
+
+- The sign-in page's own errors — wrong credentials, lockout, a stale form —
+  were English in every language. `SecurityError` now carries its sentence
+  as a catalogue key with its numbers kept apart, so "Wait about 42 seconds"
+  is translated too.
+- The dashboard's browser-tab title said "Dashboard" in every language.
+
 ## [1.3.2] - 2026-11-30
 
 The things a new installation trips over first: there was no page to change
@@ -1775,7 +1812,8 @@ The first release. Everything below is new, because there was nothing before it.
   installed environment, so the unpublished project itself is not treated as an
   unauditable dependency.
 
-[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.2.0...v1.3.0
