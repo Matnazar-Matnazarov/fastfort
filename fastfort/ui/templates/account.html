@@ -66,4 +66,65 @@
       {% endif %}
     </div>
   </section>
+
+  {% if two_factor %}
+    <section class="ff-card ff-account-card" id="two-factor">
+      <div class="ff-card__header">
+        <h2 class="ff-card__title">{{ ff_icon("shield", size=16) }} {{ _("Two-step verification") }}</h2>
+        {% if two_factor.enabled %}
+          <span class="ff-badge ff-badge--success">{{ _("On") }}</span>
+        {% else %}
+          <span class="ff-badge">{{ _("Off") }}</span>
+        {% endif %}
+      </div>
+      <div class="ff-card__body ff-stack">
+        {% if not two_factor.allowed %}
+          <p class="ff-muted">{{ password_refusal }}</p>
+        {% elif two_factor.enabled %}
+          <p class="ff-muted">{{ _("Signing in asks for a code from your authenticator app after your password.") }}</p>
+          <form class="ff-stack ff-account-form" method="post" action="{{ two_factor.disable_url }}" novalidate>
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <div class="ff-field">
+              <label class="ff-label" for="ff-disable-password">{{ _("Current password") }}</label>
+              <input class="ff-input" id="ff-disable-password" type="password" name="current_password" autocomplete="current-password" required />
+            </div>
+            <div>
+              <button class="ff-btn ff-btn--danger" type="submit">{{ _("Turn off two-step verification") }}</button>
+            </div>
+          </form>
+        {% elif two_factor.secret %}
+          <p class="ff-muted">{{ _("Scan this code with an authenticator app, or type the key in by hand. Then enter the six-digit code it shows.") }}</p>
+          <div class="ff-totp">
+            {% if two_factor.qr %}
+              <div class="ff-totp__qr" role="img" aria-label="{{ _("QR code for your authenticator app") }}">{{ two_factor.qr }}</div>
+            {% endif %}
+            <div class="ff-totp__key">
+              <span class="ff-label">{{ _("Key") }}</span>
+              <code class="ff-totp__secret">{{ two_factor.secret }}</code>
+              <a class="ff-link ff-subtle" href="{{ two_factor.uri }}">{{ _("Open in an authenticator app on this device") }}</a>
+            </div>
+          </div>
+          <form class="ff-stack ff-account-form" method="post" action="{{ two_factor.confirm_url }}" novalidate>
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <div class="ff-field"{% if code_error %} data-invalid="true"{% endif %}>
+              <label class="ff-label" for="ff-totp-code">{{ _("Verification code") }}</label>
+              <input class="ff-input ff-input--code" id="ff-totp-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required />
+              {% if code_error %}
+                <span class="ff-error" role="alert">{{ code_error }}</span>
+              {% endif %}
+            </div>
+            <div>
+              <button class="ff-btn ff-btn--primary" type="submit">{{ _("Turn on") }}</button>
+            </div>
+          </form>
+        {% else %}
+          <p class="ff-muted">{{ _("Ask for a code from an authenticator app as well as your password, so a stolen password is not enough to sign in.") }}</p>
+          <form method="post" action="{{ two_factor.start_url }}">
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <button class="ff-btn ff-btn--primary" type="submit">{{ _("Set up two-step verification") }}</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
 {% endblock %}
