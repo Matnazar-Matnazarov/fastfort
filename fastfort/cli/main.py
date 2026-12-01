@@ -344,6 +344,67 @@ async def _change_password(fort: FastFort, identity: str, password: str) -> None
         setattr(found.items[0], config.password_field, hash_password(password))
 
 
+@app.command("reset-two-factor")
+def reset_two_factor(
+    app_target: AppOption = None,
+    identity: Annotated[str | None, typer.Option(help="Email or username.")] = None,
+    no_input: Annotated[
+        bool, typer.Option("--no-input", help="Never prompt; fail if something is missing.")
+    ] = False,
+) -> None:
+    """Turn off an account's two-step verification.
+
+    For the lost phone. Whoever can run this already holds the server, so it
+    asks for nothing more; the account signs in with its password alone until
+    it enrols again from *Your account*.
+    """
+    fort = _load(app_target)
+    try:
+        config = fort.user_config
+    except FastFortError as error:
+        _fail(error)
+        return
+    if not config.supports_two_factor:
+        _fail(
+            FastFortError(
+                f"{config.model.__name__} has no column for a TOTP secret.",
+                hint="Add a nullable `totp_secret` string column to turn two-step sign-in on.",
+            )
+        )
+    label = config.identity_field.replace("_", " ").capitalize()
+    if not identity:
+        if no_input:
+            _fail(FastFortError(f"{label} is required.", hint="Pass --identity."))
+        identity = typer.prompt(label)
+
+    try:
+        asyncio.run(_reset_two_factor(fort, identity))
+    except FastFortError as error:
+        _fail(error)
+        return
+    typer.echo(f"{_GREEN}ok{_RESET}    two-step verification for {identity!r} is off.")
+
+
+async def _reset_two_factor(fort: FastFort, identity: str) -> None:
+    from fastfort.spec import Filter, FilterOperator, ListQuery
+
+    config = fort.user_config
+    async with fort.backend.unit_of_work() as uow:
+        adapter = fort.backend.adapter(config.model, uow, key="fastfort.user")
+        found = await adapter.list(
+            ListQuery(
+                filters=(Filter(config.identity_field, FilterOperator.IEXACT, identity.strip()),),
+                page_size=2,
+            )
+        )
+        if len(found.items) != 1:
+            raise FastFortError(
+                f"No single account has {config.identity_field} {identity!r}.",
+                hint="Check the spelling, or list accounts in the admin.",
+            )
+        setattr(found.items[0], config.totp_field, None)
+
+
 def main() -> None:
     """Entry point for the `fastfort` script."""
     try:

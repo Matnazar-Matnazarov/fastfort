@@ -457,3 +457,33 @@ def test_changepassword_will_not_prompt_without_input(fort: FastFort) -> None:
     result = run("changepassword", "--app", TARGET, "--no-input")
     assert result.exit_code == 1
     assert "required" in result.output
+
+
+# ---------------------------------------------------------------------------
+# reset-two-factor
+# ---------------------------------------------------------------------------
+
+
+async def test_reset_two_factor_clears_the_secret(
+    fort: FastFort, session_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    """For the lost phone: the account signs in with its password alone again."""
+    async with session_factory() as session:
+        session.add(StaffUser(email="phone@example.com", totp_secret="JBSWY3DPEHPK3PXP"))
+        await session.commit()
+
+    result = await run_async(
+        "reset-two-factor", "--app", TARGET, "--identity", "phone@example.com", "--no-input"
+    )
+    assert result.exit_code == 0, result.output
+
+    async with session_factory() as session:
+        query = sa.select(StaffUser).where(StaffUser.email == "phone@example.com")
+        user = (await session.execute(query)).scalar_one()
+    assert user.totp_secret is None
+
+
+def test_reset_two_factor_names_an_unknown_account(fort: FastFort) -> None:
+    result = run("reset-two-factor", "--app", TARGET, "--identity", "nobody@x.io", "--no-input")
+    assert result.exit_code == 1
+    assert "No single account" in result.output
