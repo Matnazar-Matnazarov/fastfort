@@ -621,7 +621,9 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             )
 
         context = base_context(request, None) | {
-            "page_title": "Dashboard",
+            # Translated like every other page's title: left as a literal, the
+            # browser tab said "Dashboard" on an admin in any language.
+            "page_title": translator_for(request)("Dashboard"),
             "cards": cards,
             "models": len(fort.registry),
             "dialect": fort.backend.dialect,
