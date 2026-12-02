@@ -49,6 +49,15 @@
       {% include "dashboard/_delta.html" %}
     </div>
 
+    {# With `ui.chart_library` set, Chart.js draws the same numbers here and
+       `fastfort-charts.js` hides the server's drawing below once it has. #}
+    {% if settings.ui.chart_library %}
+      <div class="ff-chartjs" data-ff-chart hidden>
+        <canvas data-ff-chart-config="{{ card.chartjs }}" aria-label="{{ _(card.title) }}" role="img"></canvas>
+      </div>
+    {% endif %}
+
+    <div data-ff-chart-fallback>
     {# `role="img"` with a label, because the shape means nothing read point by
        point. The table at the foot carries the same numbers exactly, and is
        what a screen reader is offered instead. #}
@@ -62,7 +71,7 @@
       {% if card.bars %}
         <div class="ff-plot__bars" aria-hidden="true">
           {% for bar in series.bars %}
-            <div class="ff-plot__slot" data-ff-tip="{{ bar.iso }} · {{ bar.count }}">
+            <div class="ff-plot__slot"{% if loop.index0 * 3 >= loop.length * 2 %} data-ff-tip-align="end"{% elif loop.index0 * 3 < loop.length %} data-ff-tip-align="start"{% endif %} data-ff-tip="{{ bar.iso }} · {{ bar.count }}">
               <div class="ff-plot__bar" style="height: {{ series.height(bar) }}%"></div>
             </div>
           {% endfor %}
@@ -85,7 +94,7 @@
            pixels wide, which is not something anybody points at. #}
         <div class="ff-plot__slots" aria-hidden="true">
           {% for bar in series.bars %}
-            <span class="ff-plot__slot" data-ff-tip="{{ bar.iso }} · {{ bar.count }}"></span>
+            <span class="ff-plot__slot"{% if loop.index0 * 3 >= loop.length * 2 %} data-ff-tip-align="end"{% elif loop.index0 * 3 < loop.length %} data-ff-tip-align="start"{% endif %} data-ff-tip="{{ bar.iso }} · {{ bar.count }}"></span>
           {% endfor %}
         </div>
       {% endif %}
@@ -94,6 +103,7 @@
     <div class="ff-plot__axis" aria-hidden="true">
       <span>{{ series.bars[0].iso }}</span>
       <span>{{ series.bars[-1].iso }}</span>
+    </div>
     </div>
 
     <dl class="ff-facts">

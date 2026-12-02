@@ -1,0 +1,144 @@
+{#
+  A project's own chart: one to four series, drawn by the server.
+
+  Same rules as the trend card. The plot is SVG with no text in it, so it can
+  stretch to the card; labels are HTML around it. Series share the one accent
+  hue and differ in lightness *and* in stroke pattern, because lightness alone
+  is not enough for everyone -- the legend shows both, and the table at the
+  foot carries every number for a screen reader.
+
+  With `ui.chart_library` set, the canvas below is handed to Chart.js by
+  `fastfort-charts.js`, which hides this drawing once its own is up. Without
+  script, or if the library never loads, this drawing is the chart.
+#}
+{% set card = card.context %}
+{% set data = card.data %}
+
+<div class="ff-card">
+  <div class="ff-card__header">
+    <div class="ff-grow">
+      <h2 class="ff-card__title">{{ _(card.title) }}</h2>
+      {% if card.subtitle %}
+        <p class="ff-muted ff-mt-1">{{ _(card.subtitle) }}</p>
+      {% endif %}
+    </div>
+    {% if card.url %}
+      <a class="ff-btn ff-btn--ghost ff-btn--sm" href="{{ card.url }}">
+        {{ _("View all") }}
+        {{ ff_icon("arrow-right", size=14) }}
+      </a>
+    {% endif %}
+  </div>
+
+  <div class="ff-card__body">
+    {% if data.empty %}
+      <div class="ff-empty ff-empty--quiet">
+        <div class="ff-empty__icon" aria-hidden="true">{{ ff_icon("inbox", size=20) }}</div>
+        <div class="ff-empty__title">{{ _("Nothing to show yet") }}</div>
+      </div>
+    {% else %}
+      {% if card.chartjs and settings.ui.chart_library %}
+        <div class="ff-chartjs" data-ff-chart hidden>
+          <canvas data-ff-chart-config="{{ card.chartjs }}" aria-label="{{ _(card.title) }}" role="img"></canvas>
+        </div>
+      {% endif %}
+
+      <div data-ff-chart-fallback>
+        {% if card.kind == "doughnut" %}
+          <div class="ff-donut">
+            <svg class="ff-donut__svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+              {% for label, value, share, path in data.segments %}
+                {% if path %}
+                  <path class="ff-series ff-series--{{ loop.index0 % 4 }}" d="{{ path }}"
+                        data-ff-tip="{{ label }} · {{ value }} · {{ share }}%" />
+                {% endif %}
+              {% endfor %}
+            </svg>
+            <ul class="ff-legend ff-legend--stack">
+              {% for label, value, share, path in data.segments %}
+                <li class="ff-legend__item">
+                  <span class="ff-legend__swatch ff-series--{{ loop.index0 % 4 }}" aria-hidden="true"></span>
+                  <span class="ff-truncate">{{ label }}</span>
+                  <span class="ff-legend__value">{{ value }} · {{ share }}%</span>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% else %}
+          <div class="ff-plot" role="img" aria-label="{{ _(card.title) }}">
+            <span class="ff-plot__peak" aria-hidden="true">{{ data.peak|round(2) }}</span>
+            {% if card.kind == "bar" %}
+              <div class="ff-plot__bars" aria-hidden="true">
+                {% for group in data.groups %}
+                  <div class="ff-plot__slot ff-plot__group"{% if loop.index0 * 3 >= loop.length * 2 %} data-ff-tip-align="end"{% elif loop.index0 * 3 < loop.length %} data-ff-tip-align="start"{% endif %} data-ff-tip="{{ data.labels[loop.index0] }}{% for name, value, height in group %} · {{ name }} {{ value }}{% endfor %}">
+                    {% for name, value, height in group %}
+                      <div class="ff-plot__bar ff-series--{{ loop.index0 }}" style="height: {{ height }}%"></div>
+                    {% endfor %}
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <svg class="ff-plot__svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                {% for y in data.gridlines %}
+                  <line class="ff-plot__grid" x1="0" y1="{{ y }}" x2="100" y2="{{ y }}" />
+                {% endfor %}
+                {% if card.kind == "area" %}
+                  {% for area in data.areas %}
+                    <path class="ff-plot__area ff-series--{{ loop.index0 }}" d="{{ area }}" />
+                  {% endfor %}
+                {% endif %}
+                {% for line in data.lines %}
+                  <polyline class="ff-plot__line ff-series ff-series--{{ loop.index0 }}" points="{{ line }}" />
+                {% endfor %}
+              </svg>
+              <div class="ff-plot__slots" aria-hidden="true">
+                {% for label in data.labels %}
+                  {% set index = loop.index0 %}
+                  <span class="ff-plot__slot"{% if loop.index0 * 3 >= loop.length * 2 %} data-ff-tip-align="end"{% elif loop.index0 * 3 < loop.length %} data-ff-tip-align="start"{% endif %} data-ff-tip="{{ label }}{% for d in data.shown %} · {{ d.label }} {{ d.values[index] if index < d.values|length else 0 }}{% endfor %}"></span>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+
+          <div class="ff-plot__axis" aria-hidden="true">
+            <span>{{ data.labels[0] }}</span>
+            <span>{{ data.labels[-1] }}</span>
+          </div>
+
+          {% if data.shown|length > 1 or card.kind == "bar" %}
+            <ul class="ff-legend">
+              {% for d in data.shown %}
+                <li class="ff-legend__item">
+                  <span class="ff-legend__swatch ff-series--{{ loop.index0 }}" aria-hidden="true"></span>
+                  <span>{{ d.label }}</span>
+                  <span class="ff-legend__value">{{ data.totals[loop.index0] }}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        {% endif %}
+      </div>
+
+      <div class="ff-sr-only">
+        <table>
+          <caption>{{ _(card.title) }}</caption>
+          <thead>
+            <tr>
+              <th scope="col"></th>
+              {% for d in data.shown %}<th scope="col">{{ d.label }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for label in data.labels %}
+              {% set index = loop.index0 %}
+              <tr>
+                <th scope="row">{{ label }}</th>
+                {% for d in data.shown %}<td>{{ d.values[index] if index < d.values|length else "" }}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+</div>

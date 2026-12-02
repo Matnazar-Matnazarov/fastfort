@@ -120,7 +120,11 @@ class SecurityHeadersMiddleware:
         # setting names one: the alternative people reach for is `unsafe-inline`,
         # which turns the whole policy off.
         editor = _origin_of(self.settings.ui.richtext_url)
-        script_src = f"'self' {editor}" if editor else "'self'"
+        # A chart library, likewise: one origin, only when a project named one,
+        # and none at all when it serves the file itself.
+        chart = _origin_of(self.settings.ui.chart_url) if self.settings.ui.chart_library else ""
+        extra = " ".join(dict.fromkeys(origin for origin in (editor, chart) if origin))
+        script_src = f"'self' {extra}" if extra else "'self'"
         style_src = f"'self' 'unsafe-inline' {editor}" if editor else "'self' 'unsafe-inline'"
 
         # Likewise for map tiles: one named origin, added only when a project

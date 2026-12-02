@@ -37,6 +37,10 @@
       <link rel="stylesheet" href="{{ stylesheet }}" />
     {% endfor %}
     <script src="{{ static_url }}/js/fastfort.js" defer></script>
+    {% if chart_script %}
+      {# The project's chart library, before the glue that starts it. #}
+      <script src="{{ chart_script }}" defer></script>
+    {% endif %}
     {% for script in extra_scripts %}
       {# The editors only some pages need -- the map, the structured-data
          controls. `_extra_scripts` in `admin/site.py` picks them from the

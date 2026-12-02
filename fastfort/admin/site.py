@@ -107,7 +107,14 @@ CSS_SHEETS = (
 #: the front end's weight, and the great majority of admin pages have no
 #: geometry, array or hstore column at all.
 SCRIPTS = frozenset(
-    {"boot.js", "fastfort.js", "fastfort-geo.js", "fastfort-data.js", "fastfort-richtext.js"}
+    {
+        "boot.js",
+        "fastfort.js",
+        "fastfort-geo.js",
+        "fastfort-data.js",
+        "fastfort-richtext.js",
+        "fastfort-charts.js",
+    }
 )
 
 #: The bundle each widget needs, over and above the everyday one.
@@ -314,6 +321,8 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             # StrictUndefined, so a template reading a name one view forgot to
             # set is an error, not an empty loop.
             "extra_scripts": (),
+            # A third-party chart library, on the one page that draws charts.
+            "chart_script": "",
             "breadcrumbs": (),
             # Only a form opened from a relation field is a popup; every other
             # page gets the shell. Declared here so no template has to guard.
@@ -632,6 +641,14 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             "days": days,
             "range_chosen": chosen,
         }
+        if settings.ui.chart_library:
+            # The library first, then the call that hands it the numbers --
+            # both deferred, so document order is execution order. Only on this
+            # page: no other page has a chart to draw.
+            context |= {
+                "chart_script": settings.ui.chart_url,
+                "extra_scripts": ("fastfort-charts.js",),
+            }
         return page(request, "dashboard.html", context)
 
     # -- favorites ----------------------------------------------------------

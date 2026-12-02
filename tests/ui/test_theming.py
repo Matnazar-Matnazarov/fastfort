@@ -208,7 +208,7 @@ def _gzipped(*blobs: bytes) -> int:
 
 
 def test_the_everyday_page_stays_within_budget(css: str) -> None:
-    """What every page downloads is budgeted at 80 KB gzipped: the stylesheet,
+    """What every page downloads is budgeted at 82 KB gzipped: the stylesheet,
     `boot.js` and `fastfort.js`.
 
     Both halves are weighed, not just the stylesheet. The budget exists to keep
@@ -329,6 +329,15 @@ def test_the_everyday_page_stays_within_budget(css: str) -> None:
     Each list row now draws as a card of labelled lines, the toolbar as an
     even grid, the save bar as one row. All of it stylesheet: the markup gains
     a `data-label` per cell and nothing else, and the script did not move.
+
+    Raised again, to 82,000 bytes, for charts a project draws from its own
+    numbers: `Chart` in one to four series, as lines, areas, grouped bars or a
+    doughnut, with a legend. The series are lightness steps of the one accent
+    plus a stroke pattern per line, declared as tokens so dark mode re-values
+    them like everything else. All of it is stylesheet -- the drawing is SVG
+    the server writes -- and the Chart.js option costs this page nothing: its
+    glue is a separate file, fetched only on the dashboard and only when a
+    project set `ui.chart_library`.
     """
     js = CSS_DIR.parent / "js"
     scripts = [js / name for name in ALWAYS_LOADED]
@@ -336,11 +345,11 @@ def test_the_everyday_page_stays_within_budget(css: str) -> None:
     assert not missing, f"the budget cannot pass by measuring nothing: {missing}"
 
     compressed = _gzipped(css.encode("utf-8"), *(path.read_bytes() for path in scripts))
-    assert compressed < 80_000, f"{compressed} bytes gzipped"
+    assert compressed < 82_000, f"{compressed} bytes gzipped"
 
 
 def test_the_whole_front_end_stays_within_budget(css: str) -> None:
-    """Everything that ships, on-demand bundles included, is budgeted at 105,000 bytes.
+    """Everything that ships, on-demand bundles included, is budgeted at 109,000 bytes.
 
     The per-page budget above is the one that protects the common case, but on
     its own it would be a budget with a hole in it: anything could be moved into
@@ -372,7 +381,15 @@ def test_the_whole_front_end_stays_within_budget(css: str) -> None:
     alternative was a sidebar that marked "you are here" below the fold on every
     navigation.
 
-    Raised again, to 105,000, for the phone layout -- see the matching note on
+    Raised again, to 109,000, for project-drawn charts. The stylesheet half is
+    the matching note on the everyday budget above; the rest is
+    `fastfort-charts.js`, the call that hands a chart's numbers to Chart.js in
+    the admin's own colours -- on-demand, like `fastfort-richtext.js` and for
+    the same reason: under a CSP with no inline script, a library loaded from
+    `chart_url` cannot be started by a line in a template. The library itself
+    stays the project's download, not the wheel's.
+
+    Before it, to 105,000, for the phone layout -- see the matching note on
     the everyday budget above, which is the one it actually costs.
 
     Before it, to 103,000, for starting a rich-text editor. Under a CSP with
@@ -408,7 +425,7 @@ def test_the_whole_front_end_stays_within_budget(css: str) -> None:
     assert scripts, "the budget cannot pass by measuring nothing"
 
     compressed = _gzipped(css.encode("utf-8"), *(script.read_bytes() for script in scripts))
-    assert compressed < 105_000, f"{compressed} bytes gzipped"
+    assert compressed < 109_000, f"{compressed} bytes gzipped"
 
 
 # ---------------------------------------------------------------------------

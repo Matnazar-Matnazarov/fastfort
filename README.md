@@ -194,7 +194,7 @@ up; each is what `pip install fastfort` renders.
 
 | | |
 |---|---|
-| 📊 **A dashboard you arrange** | `fort.set_dashboard(Metric(Order), Trend(Order), Breakdown(Order, on="status"), Recent(Invoice), Counts())`. Area charts, bar charts, sparklines with a signed delta, meters per value of a column — every one of them drawn by the server as SVG and boxes with a height. No charting library, no canvas, no new JavaScript, and each widget's docstring states how many queries it costs. Write your own by subclassing `Widget` |
+| 📊 **A dashboard you arrange** | `fort.set_dashboard(Metric(Order), Trend(Order), Breakdown(Order, on="status"), Recent(Invoice), Counts())`. Area charts, bar charts, sparklines with a signed delta, meters per value of a column — every one of them drawn by the server as SVG and boxes with a height. No charting library, no canvas, no new JavaScript, and each widget's docstring states how many queries it costs. `Chart` draws your own numbers in one to four series, and Chart.js takes over when you name it — see [Charts of your own](#charts-of-your-own) |
 | 🕵 **Sign-in records** | `fort.record_sign_ins(SignInRecord)` writes who signed in, from which address, on which browser and platform — failures included, because a log of successes says nothing about the night somebody tried four hundred passwords. Client hints first, user-agent second, raw string always kept. No foreign key to the user, so the row outlives the account it describes |
 | 📜 **An audit log with a diff** | `fort.enable_audit_log(AuditEntry)` records every create, change and delete the admin makes — who, when, from which address, and which fields went from what to what. Diffed before-against-after, so a twenty-field form with one edit logs one change; sensitive columns never reach the table. Every record gets a *History* page, the sidebar an *Activity* feed |
 | ⭐ **Favourites** | `fort.enable_favorites(Favorite)` puts a star on every row. What somebody starred collects on one page, grouped by model — the warehouse they run, the three customers in escalation |
@@ -354,6 +354,61 @@ browser rather than trusting a `200`: a refused request often answers with a
 perfectly valid picture of an error — OpenStreetMap's "Access blocked", or
 CARTO's "API KEY REQUIRED", which is why CARTO is no longer in this table. Each provider requires its credit line in
 `map_attribution`, and has usage terms worth reading before you ship.
+
+### Charts of your own
+
+`Chart` takes a function that returns the numbers, and draws them as a line,
+an area, grouped bars or a doughnut, with up to four series. The function gets
+the dashboard's `Context`, whose `count()` and `daily()` speak Django's lookup
+spelling and run on the page's one transaction:
+
+```python
+from fastfort.admin import Chart, ChartData, Context, Counts, Dataset
+
+
+async def orders_by_status(ctx: Context) -> ChartData:
+    labels, paid = await ctx.daily(Order, status="paid")
+    _, refunded = await ctx.daily(Order, status="refunded", total__gte=100)
+    return ChartData(labels, [Dataset("Paid", paid), Dataset("Refunded", refunded)])
+
+
+async def share(ctx: Context) -> dict:
+    return {
+        "labels": ["Paid", "Refunded"],
+        "Orders": [await ctx.count(Order, status=s) for s in ("paid", "refunded")],
+    }
+
+
+fort.set_dashboard(
+    Chart("Orders", orders_by_status, kind="bar"),
+    Chart("Share", share, kind="doughnut"),
+    Counts(),
+)
+```
+
+`daily()` follows the dashboard's 7/30/90-day control unless you pass `days=`.
+Anything else — a sum, a join, numbers from another service — is yours to
+compute however you like; return `ChartData`, or a dict of `labels` plus one
+list per series.
+
+Every chart is SVG drawn by the server, so it works with JavaScript off. To
+have Chart.js draw them instead — tooltips, smooth curves, the lot — name it:
+
+```python
+FastFortSettings(
+    ui={
+        "chart_library": "chartjs",
+        "chart_url": "https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js",
+    },
+)
+```
+
+That adds one origin to the CSP `script-src` (none at all if `chart_url` is a
+path you serve yourself), loads the library on the dashboard only, and paints
+every chart — the built-in trend cards included — in the admin's own accent,
+following dark mode. The server's drawing stays underneath until Chart.js has
+drawn, so a CDN that never answers still leaves a chart. `Chart(..., renderer="svg")`
+keeps one chart on the server's drawing.
 
 ---
 
