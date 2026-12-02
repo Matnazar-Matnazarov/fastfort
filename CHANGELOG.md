@@ -10,6 +10,35 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.4] - 2026-12-02
+
+Charts of a project's own numbers, and Chart.js for those who want it.
+
+### Added
+
+- **`Chart`, a dashboard widget for your own statistics.** Give it a
+  `ChartData` — labels and one to four `Dataset`s — or a function, sync or
+  async, that takes the dashboard's `Context` and returns one. Draws a
+  `line`, `area`, grouped `bar` or `doughnut`, with a legend, a hover tip per
+  point, and a screen-reader table of every number. Returning `None` leaves
+  the card off. `ChartData.of()` also accepts `{"labels": [...], "Series":
+  [...]}` and `(labels, {"Series": [...]})`.
+- **`Context.count(model, **where)` and `Context.daily(model, on=, days=,
+  **where)`**, the counting a custom chart nearly always needs, in Django's
+  lookup spelling: `status="paid"`, `total__gte=100`, `status__in=(...)`.
+  Through the adapter, so on every ORM and database, inside the page's one
+  transaction. A field the model does not have is an error naming the ones
+  it does. `daily()` follows the dashboard's range control.
+- **Chart.js, optional.** `UISettings(chart_library="chartjs", chart_url=…)`
+  hands every chart on the dashboard — `Trend` and `Signups` included — to
+  Chart.js, coloured from the admin's own theme tokens and redrawn when the
+  theme changes. One origin is added to `script-src`, only on the dashboard;
+  the server's SVG stays underneath until the canvas is drawn, so a CDN that
+  never answers still leaves a chart. `Chart(..., renderer="svg")` opts one
+  chart out. `chart_library` without `chart_url` is a start-up error.
+- `Card`, `Chart`, `ChartData`, `Context` and `Dataset` are exported from
+  `fastfort.admin`.
+
 ## [1.3.3] - 2026-12-01
 
 Two-step sign-in, and a sign-in page that speaks the admin's language.
@@ -1812,7 +1841,8 @@ The first release. Everything below is new, because there was nothing before it.
   installed environment, so the unpublished project itself is not treated as an
   unauditable dependency.
 
-[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.0...v1.3.1
