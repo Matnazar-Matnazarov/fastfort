@@ -62,6 +62,11 @@
       {% include "_language.html" %}
     {% endif %}
 
+    <a class="ff-menu-item" href="{{ account_url }}">
+      <span class="ff-menu-item__lead" aria-hidden="true">{{ ff_icon("user", size=15) }}</span>
+      <span class="ff-menu-item__label">{{ _("Your account") }}</span>
+    </a>
+
     <form method="post" action="{{ logout_url }}">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
       <button class="ff-menu-item ff-menu-item--danger" type="submit">

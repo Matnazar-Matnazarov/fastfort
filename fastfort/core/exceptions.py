@@ -7,6 +7,8 @@ the documentation.
 
 from __future__ import annotations
 
+from typing import Any
+
 __all__ = [
     "AdapterError",
     "ConfigurationError",
@@ -112,4 +114,31 @@ class PermissionDenied(FastFortError):
 
 
 class SecurityError(FastFortError):
-    """A security control rejected the request (CSRF, lockout, token reuse)."""
+    """A security control rejected the request (CSRF, lockout, token reuse).
+
+    These are the sentences a person reads on the sign-in page, so they are
+    written as catalogue keys and translated where they render. A sentence
+    with a number in it keeps the number in `placeholders`: `message` and
+    `hint` are filled in for logs and for `str()`, and `translate_with` gives
+    the page the untouched keys to look up.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        hint: str | None = None,
+        placeholders: dict[str, object] | None = None,
+    ) -> None:
+        self.placeholders = dict(placeholders or {})
+        self.message_key = message
+        self.hint_key = hint
+        super().__init__(
+            message.format(**self.placeholders) if self.placeholders else message,
+            hint=hint.format(**self.placeholders) if hint and self.placeholders else hint,
+        )
+
+    def translate_with(self, translate: Any) -> tuple[str, str | None]:
+        """The message and hint in the page's language."""
+        hint = translate(self.hint_key, **self.placeholders) if self.hint_key else None
+        return translate(self.message_key, **self.placeholders), hint

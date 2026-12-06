@@ -1,0 +1,130 @@
+{#
+  The signed-in person's own account.
+
+  One card per thing that can be done to it. A password form today; the second
+  factor joins it as its own card, so a page that grows stays a list of short
+  forms rather than one long one with a single Save at the bottom that saves
+  some of it.
+#}
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="ff-page-header">
+    <div class="ff-page-header__text">
+      <h1 class="ff-h1">{{ _("Your account") }}</h1>
+      <p class="ff-muted ff-mt-2">{{ identity }}</p>
+    </div>
+  </div>
+
+  <section class="ff-card ff-account-card">
+    <div class="ff-card__header">
+      <h2 class="ff-card__title">{{ ff_icon("key", size=16) }} {{ _("Change password") }}</h2>
+    </div>
+    <div class="ff-card__body">
+      {% if password_refusal %}
+        <p class="ff-muted">{{ password_refusal }}</p>
+      {% else %}
+        {# `novalidate`: the server's messages are the ones that are translated
+           and that know the deployment's rules, and the browser's would
+           appear first in a different language. #}
+        <form class="ff-stack ff-account-form" method="post" action="{{ password_url }}" novalidate>
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+          {# A hidden username so a password manager files the new password
+             under the right account instead of guessing from the page. #}
+          <input type="text" name="username" value="{{ identity }}" autocomplete="username" hidden />
+
+          {% for name, label, purpose in (
+               ("current_password", _("Current password"), "current-password"),
+               ("new_password", _("New password"), "new-password"),
+               ("confirm_password", _("New password, again"), "new-password"),
+             ) %}
+            <div class="ff-field"{% if errors.get(name) %} data-invalid="true"{% endif %}>
+              <label class="ff-label" for="ff-{{ name }}">{{ label }}</label>
+              <input
+                class="ff-input"
+                id="ff-{{ name }}"
+                type="password"
+                name="{{ name }}"
+                autocomplete="{{ purpose }}"
+                required
+                {% if errors.get(name) %}aria-invalid="true" {% endif %}
+              />
+              {% if name == "new_password" %}
+                <span class="ff-help">{{ _("At least {n} characters.", n=password_min_length) }}</span>
+              {% endif %}
+              {% for message in errors.get(name, []) %}
+                <span class="ff-error" role="alert">{{ message }}</span>
+              {% endfor %}
+            </div>
+          {% endfor %}
+
+          <div>
+            <button class="ff-btn ff-btn--primary" type="submit">{{ _("Change password") }}</button>
+          </div>
+          <p class="ff-subtle">{{ _("Every other device signed in to this account will be signed out.") }}</p>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if two_factor %}
+    <section class="ff-card ff-account-card" id="two-factor">
+      <div class="ff-card__header">
+        <h2 class="ff-card__title">{{ ff_icon("shield", size=16) }} {{ _("Two-step verification") }}</h2>
+        {% if two_factor.enabled %}
+          <span class="ff-badge ff-badge--success">{{ _("On") }}</span>
+        {% else %}
+          <span class="ff-badge">{{ _("Off") }}</span>
+        {% endif %}
+      </div>
+      <div class="ff-card__body ff-stack">
+        {% if not two_factor.allowed %}
+          <p class="ff-muted">{{ password_refusal }}</p>
+        {% elif two_factor.enabled %}
+          <p class="ff-muted">{{ _("Signing in asks for a code from your authenticator app after your password.") }}</p>
+          <form class="ff-stack ff-account-form" method="post" action="{{ two_factor.disable_url }}" novalidate>
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <div class="ff-field">
+              <label class="ff-label" for="ff-disable-password">{{ _("Current password") }}</label>
+              <input class="ff-input" id="ff-disable-password" type="password" name="current_password" autocomplete="current-password" required />
+            </div>
+            <div>
+              <button class="ff-btn ff-btn--danger" type="submit">{{ _("Turn off two-step verification") }}</button>
+            </div>
+          </form>
+        {% elif two_factor.secret %}
+          <p class="ff-muted">{{ _("Scan this code with an authenticator app, or type the key in by hand. Then enter the six-digit code it shows.") }}</p>
+          <div class="ff-totp">
+            {% if two_factor.qr %}
+              <div class="ff-totp__qr" role="img" aria-label="{{ _("QR code for your authenticator app") }}">{{ two_factor.qr }}</div>
+            {% endif %}
+            <div class="ff-totp__key">
+              <span class="ff-label">{{ _("Key") }}</span>
+              <code class="ff-totp__secret">{{ two_factor.secret }}</code>
+              <a class="ff-link ff-subtle" href="{{ two_factor.uri }}">{{ _("Open in an authenticator app on this device") }}</a>
+            </div>
+          </div>
+          <form class="ff-stack ff-account-form" method="post" action="{{ two_factor.confirm_url }}" novalidate>
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <div class="ff-field"{% if code_error %} data-invalid="true"{% endif %}>
+              <label class="ff-label" for="ff-totp-code">{{ _("Verification code") }}</label>
+              <input class="ff-input ff-input--code" id="ff-totp-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required />
+              {% if code_error %}
+                <span class="ff-error" role="alert">{{ code_error }}</span>
+              {% endif %}
+            </div>
+            <div>
+              <button class="ff-btn ff-btn--primary" type="submit">{{ _("Turn on") }}</button>
+            </div>
+          </form>
+        {% else %}
+          <p class="ff-muted">{{ _("Ask for a code from an authenticator app as well as your password, so a stolen password is not enough to sign in.") }}</p>
+          <form method="post" action="{{ two_factor.start_url }}">
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <button class="ff-btn ff-btn--primary" type="submit">{{ _("Set up two-step verification") }}</button>
+          </form>
+        {% endif %}
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}

@@ -10,6 +10,132 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-07
+
+A bell in the top bar, for what the application wants somebody to know.
+
+### Added
+
+- **Notifications.** `fort.enable_notifications(Notification)`, with the
+  model declared from the new `NotificationMixin`, and then
+  `await fort.notify(to, title, body=, url=, level=)` from anywhere — a
+  background job, a webhook, a `ModelAdmin` action. `to` is a user, a primary
+  key, or several of either; one row per recipient, written in one
+  transaction.
+  - A bell in the top bar with the unread count and the newest six. It is a
+    `<details>`, so it works with JavaScript off.
+  - Opening one marks it read and follows its `url`, which must be a path on
+    this site: a notification built from user-supplied text cannot become an
+    open redirect.
+  - `/admin/notifications` keeps the history, read ones quieter, with *Mark
+    all as read*.
+  - Somebody else's notification is a 404, never a 403.
+  - One query per admin page while enabled, none for form posts, and nothing
+    polls.
+- `NotificationMixin` is exported from `fastfort.orm.sqlalchemy`.
+
+## [1.3.4] - 2026-12-02
+
+Charts of a project's own numbers, and Chart.js for those who want it.
+
+### Added
+
+- **`Chart`, a dashboard widget for your own statistics.** Give it a
+  `ChartData` — labels and one to four `Dataset`s — or a function, sync or
+  async, that takes the dashboard's `Context` and returns one. Draws a
+  `line`, `area`, grouped `bar` or `doughnut`, with a legend, a hover tip per
+  point, and a screen-reader table of every number. Returning `None` leaves
+  the card off. `ChartData.of()` also accepts `{"labels": [...], "Series":
+  [...]}` and `(labels, {"Series": [...]})`.
+- **`Context.count(model, **where)` and `Context.daily(model, on=, days=,
+  **where)`**, the counting a custom chart nearly always needs, in Django's
+  lookup spelling: `status="paid"`, `total__gte=100`, `status__in=(...)`.
+  Through the adapter, so on every ORM and database, inside the page's one
+  transaction. A field the model does not have is an error naming the ones
+  it does. `daily()` follows the dashboard's range control.
+- **Chart.js, optional.** `UISettings(chart_library="chartjs", chart_url=…)`
+  hands every chart on the dashboard — `Trend` and `Signups` included — to
+  Chart.js, coloured from the admin's own theme tokens and redrawn when the
+  theme changes. One origin is added to `script-src`, only on the dashboard;
+  the server's SVG stays underneath until the canvas is drawn, so a CDN that
+  never answers still leaves a chart. `Chart(..., renderer="svg")` opts one
+  chart out. `chart_library` without `chart_url` is a start-up error.
+- `Card`, `Chart`, `ChartData`, `Context` and `Dataset` are exported from
+  `fastfort.admin`.
+
+## [1.3.3] - 2026-12-01
+
+Two-step sign-in, and a sign-in page that speaks the admin's language.
+
+### Added
+
+- **TOTP two-step verification.** A user model with a nullable `totp_secret`
+  column (detected by name; `set_user_model(..., totp_field=...)` names
+  another) gets a *Two-step verification* card on *Your account*: a QR code
+  for any authenticator app, the key printed beside it for typing in, and a
+  code to confirm before anything is stored. After that, signing in asks for
+  the password and then for the code. RFC 6238 from the standard library;
+  the QR code needs the new `fastfort[totp]` extra (`segno`), and without it
+  the page shows the key alone.
+  - A code is good once: one replayed in its own ninety seconds is refused.
+  - Wrong codes count against the same lockout as wrong passwords, and the
+    code page is metered by the sign-in rate limit.
+  - A password proves itself for five minutes and is re-checked against the
+    account's password stamp, so a password changed meanwhile voids it.
+  - The token API takes an `otp` form field and refuses an enrolled account
+    without one, with the same generic message as a wrong password.
+  - Turning it off asks for the current password, not a code from the phone
+    that was lost. `fastfort reset-two-factor --identity …` for when the
+    password is gone too.
+  - `allow_password_change=False` refuses enrolment as well, so a public
+    demo's visitors cannot lock each other out of its shared account.
+- `AuthSettings.totp_issuer`, the name an authenticator app files the account
+  under; the project name by default.
+
+### Fixed
+
+- The sign-in page's own errors — wrong credentials, lockout, a stale form —
+  were English in every language. `SecurityError` now carries its sentence
+  as a catalogue key with its numbers kept apart, so "Wait about 42 seconds"
+  is translated too.
+- The dashboard's browser-tab title said "Dashboard" in every language.
+
+## [1.3.2] - 2026-11-30
+
+The things a new installation trips over first: there was no page to change
+your own password, every validation message was English in all eleven
+languages, and a stale link inside the admin answered with raw JSON.
+
+### Added
+
+- **Your account.** `/admin/account`, from the account menu: change your own
+  password, with the current one asked for. The new hash signs out every other
+  session the account had; the one that made the change gets a fresh cookie.
+  It works for a project that never registered its user model, and with
+  `auth.allow_password_change=False` the form is replaced by the refusal and a
+  hand-made POST changes nothing.
+- **`fastfort changepassword`**, the way back in when that password is lost.
+  `--password-env` for scripts; there is no `--password`, which would leave
+  the secret in `ps`.
+- `fastfort.i18n.translatable`, which marks a message composed far from any
+  request so the catalogue test can see it.
+
+### Fixed
+
+- **Validation messages were English in every language.** "Enter a whole
+  number.", "This field is required." and the rest of the parsers' messages
+  are now translated where the form renders them, in all eleven catalogues;
+  so are the password policy's sentences, which carry numbers and are now
+  composed by the page's translator. "The edit failed: …" on a list or bulk
+  edit is translated too.
+- **A 404 inside the admin was a screen of JSON.** A browser asking for a
+  deleted row, an unknown model or a disabled feature now gets a page in the
+  admin's language with a way back to the dashboard. A script asking for JSON,
+  and every route outside the admin's prefix, still gets the previous answer —
+  including a project's own `HTTPException` handler.
+- `fastfort._version` documented a `fastfort db upgrade` command that never
+  existed.
+
 ## [1.3.1] - 2026-11-07
 
 The admin on a phone: list rows as cards, an even toolbar, a one-row save bar.
@@ -1739,7 +1865,11 @@ The first release. Everything below is new, because there was nothing before it.
   installed environment, so the unpublished project itself is not treated as an
   unauditable dependency.
 
-[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.5...HEAD
+[1.3.5]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.4...v1.3.5
+[1.3.4]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.3...v1.3.4
+[1.3.3]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...v1.3.3
+[1.3.2]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.1.1...v1.2.0

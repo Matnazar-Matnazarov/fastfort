@@ -84,6 +84,9 @@ cli = ["typer>=0.12", "rich>=13.7"]
 # behind a proxy that already compresses needs nothing here, and because a
 # missing package should mean "gzip, then" rather than a failed import.
 compression = ["brotli>=1.2.1"]
+# The QR code on the two-step set-up page. Without it the page prints the key
+# for typing in by hand, which every authenticator app accepts.
+totp = ["segno>=1.6"]
 all = [
     "fastfort[sqlalchemy]",
     "fastfort[sqlite]",
@@ -91,6 +94,7 @@ all = [
     "fastfort[mysql]",
     "fastfort[cli]",
     "fastfort[compression]",
+    "fastfort[totp]",
 ]
 
 [project.urls]

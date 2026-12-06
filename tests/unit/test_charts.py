@@ -135,3 +135,38 @@ def test_a_share_of_nothing_is_zero_rather_than_an_error() -> None:
     answer -- and the alternative is a division by zero on the first dashboard
     anyone opens."""
     assert charts.share(0, 0) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Doughnut
+# ---------------------------------------------------------------------------
+
+
+def test_one_segment_per_value_and_nothing_for_a_zero() -> None:
+    paths = charts.donut_segments([3, 0, 1])
+    assert len(paths) == 3
+    assert paths[0].startswith("M")
+    assert paths[0].endswith("Z")
+    assert paths[1] == ""
+
+
+def test_the_first_segment_starts_at_twelve_oclock() -> None:
+    """Top centre of a 100x100 box at radius 40 is (50, 10)."""
+    assert charts.donut_segments([1, 1])[0].startswith("M50,10")
+
+
+def test_a_single_value_still_draws_a_whole_ring() -> None:
+    """One arc from a point back to itself draws nothing in SVG, so a full
+    ring has to be two halves -- otherwise a one-slice chart is blank."""
+    (ring,) = charts.donut_segments([7])
+    assert ring.count("A") >= 4
+
+
+def test_nothing_to_split_draws_nothing() -> None:
+    assert charts.donut_segments([]) == ()
+    assert charts.donut_segments([0, 0]) == ("", "")
+
+
+def test_a_segment_past_half_uses_the_large_arc() -> None:
+    big, _ = charts.donut_segments([3, 1])
+    assert " 0 1 1 " in big

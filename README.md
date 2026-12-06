@@ -194,7 +194,7 @@ up; each is what `pip install fastfort` renders.
 
 | | |
 |---|---|
-| 📊 **A dashboard you arrange** | `fort.set_dashboard(Metric(Order), Trend(Order), Breakdown(Order, on="status"), Recent(Invoice), Counts())`. Area charts, bar charts, sparklines with a signed delta, meters per value of a column — every one of them drawn by the server as SVG and boxes with a height. No charting library, no canvas, no new JavaScript, and each widget's docstring states how many queries it costs. Write your own by subclassing `Widget` |
+| 📊 **A dashboard you arrange** | `fort.set_dashboard(Metric(Order), Trend(Order), Breakdown(Order, on="status"), Recent(Invoice), Counts())`. Area charts, bar charts, sparklines with a signed delta, meters per value of a column — every one of them drawn by the server as SVG and boxes with a height. No charting library, no canvas, no new JavaScript, and each widget's docstring states how many queries it costs. `Chart` draws your own numbers in one to four series, and Chart.js takes over when you name it — see [Charts of your own](#charts-of-your-own) |
 | 🕵 **Sign-in records** | `fort.record_sign_ins(SignInRecord)` writes who signed in, from which address, on which browser and platform — failures included, because a log of successes says nothing about the night somebody tried four hundred passwords. Client hints first, user-agent second, raw string always kept. No foreign key to the user, so the row outlives the account it describes |
 | 📜 **An audit log with a diff** | `fort.enable_audit_log(AuditEntry)` records every create, change and delete the admin makes — who, when, from which address, and which fields went from what to what. Diffed before-against-after, so a twenty-field form with one edit logs one change; sensitive columns never reach the table. Every record gets a *History* page, the sidebar an *Activity* feed |
 | ⭐ **Favourites** | `fort.enable_favorites(Favorite)` puts a star on every row. What somebody starred collects on one page, grouped by model — the warehouse they run, the three customers in escalation |
@@ -205,6 +205,8 @@ up; each is what `pip install fastfort` renders.
 | 📝 **Rich text, without bundling an editor** | `ui={"richtext_url": …, "richtext_editor": "ckeditor5"}` and every `richtext` field is CKEditor 5 (or TinyMCE), started by FastFort under its own strict CSP and drawn in the admin's palette, dark mode included. The textarea underneath stays what submits |
 | 🗑 **Deletes you can trust** | The confirmation counts what actually goes: rows that cascade, rows kept with the link cleared, and rows that block the delete outright — refused with a sentence instead of a constraint violation |
 | 🎨 **A UI you will not want to replace** | Light and dark themes, brand colour from a single setting, ⌘K command palette, full keyboard navigation, real mobile layout |
+| 🔔 **Notifications** | `fort.enable_notifications(Notification)`, then `await fort.notify(user, "Export ready", url=…, level="success")` from a job, a webhook or an action. A bell in the top bar with the unread count and the newest few; opening one marks it read and follows it, and a page keeps the history. No script needed, no polling, one query per page — and a link can only point back into your own site |
+| 📱 **Two-step sign-in** | Add a nullable `totp_secret` column to your user model and every account can turn on TOTP from *Your account* — a QR code for any authenticator app (with `fastfort[totp]`), the key printed beside it, a code required after the password. Codes are good once, wrong ones count against the lockout, and the token API asks for the code too. `fastfort reset-two-factor` for the lost phone. Standard library only |
 | 🔐 **Production-grade auth** | Argon2id hashing, session cookies invalidated by a password change, login lockout with a growing delay, CSRF on every form, and a CSP that starts at `default-src 'none'` |
 | 🎫 **A token API in one setting** | `auth={"api_enabled": True}` mounts `/auth/token`, `/refresh`, `/logout` and `/me` in OAuth 2's shapes. Refresh rotation with reuse detection: a token presented twice revokes the whole family. A refresh is refused once the account is deactivated, deleted or has a new password, and no chain outlives `refresh_token_max_age`. `bearer_user(fort)` is a `Depends` for your own routes, and it hands them the user *row* |
 | 🚦 **Rate limiting, on by default** | Three budgets — reads, writes, and sign-in. Argon2 is slow by design, which makes the sign-in form the cheapest thing on any site to attack, so it is charged in middleware *before* the handler and a refused request never reaches the hash |
@@ -215,7 +217,8 @@ up; each is what `pip install fastfort` renders.
 | 🗺 **PostGIS** | All seven geometry kinds, drawn and edited on a hand-rolled slippy map — point, line, polygon with holes, and the multi-shapes. Spatial filters: within, intersects, and "5 km from here" |
 | 🧠 **Vector search** | pgvector columns ranked by similarity — `?embedding__near=[…]` with cosine, L2, L1 or inner product, a neighbour count and a distance bound |
 | 🌍 **Eleven languages** | English, Uzbek, Russian, Turkish, German, French, Spanish, Chinese, Japanese, Korean and Arabic — the last of them right-to-left, which turns the whole layout around from one attribute. The catalogues ship in the package, so the admin is already translated the moment you install it — there is nothing to configure |
-| ⌨️ **A CLI that matters** | `createsuperuser` so a fresh install has a way in, and `check --deploy` that exits non-zero |
+| ⌨️ **A CLI that matters** | `createsuperuser` so a fresh install has a way in, `changepassword` for the day its password is forgotten, and `check --deploy` that exits non-zero |
+| 👤 **Your own account** | *Your account* in the menu: change your own password with the current one confirmed, every other device signed out and this one kept. Works whether or not the user model is registered, and honours `allow_password_change` |
 | 📤 **Export and import** | The current view out as CSV, Excel or JSON — filters, search and ordering included. And back in again: the same parsers the form uses, foreign keys resolved by name or id, every bad cell reported at once with its line number, and nothing written unless the whole file parses. No openpyxl, no pandas |
 | 📦 **No Node.js** | CSS and JavaScript are hand-written files inside the package, served Brotli-compressed with a gzip fallback. An ordinary page costs about 32 KB of CSS and 33 KB of script on the wire; the map and the data editors are separate files, fetched only by a page that needs them. A test weighs the lot and fails when it grows |
 
@@ -268,8 +271,8 @@ place; it never owns them.
 **Roles and permissions beyond `is_staff`/`is_superuser`** — object- and
 field-level permissions are the largest gap, and on the roadmap with the one
 rule they must follow: `FieldSpec.editable` becoming role-aware, never a second
-flag beside it. **Two-factor sign-in** and **impersonation** are next; the
-audit log impersonation depends on has shipped. See [ROADMAP.md](ROADMAP.md) for the order and the
+flag beside it. **Impersonation** is next; the audit log it depends on has
+shipped, and so have two-step sign-in and notifications. See [ROADMAP.md](ROADMAP.md) for the order and the
 reasoning.
 
 The audit log records what the *admin* writes. A change your application makes
@@ -352,6 +355,61 @@ browser rather than trusting a `200`: a refused request often answers with a
 perfectly valid picture of an error — OpenStreetMap's "Access blocked", or
 CARTO's "API KEY REQUIRED", which is why CARTO is no longer in this table. Each provider requires its credit line in
 `map_attribution`, and has usage terms worth reading before you ship.
+
+### Charts of your own
+
+`Chart` takes a function that returns the numbers, and draws them as a line,
+an area, grouped bars or a doughnut, with up to four series. The function gets
+the dashboard's `Context`, whose `count()` and `daily()` speak Django's lookup
+spelling and run on the page's one transaction:
+
+```python
+from fastfort.admin import Chart, ChartData, Context, Counts, Dataset
+
+
+async def orders_by_status(ctx: Context) -> ChartData:
+    labels, paid = await ctx.daily(Order, status="paid")
+    _, refunded = await ctx.daily(Order, status="refunded", total__gte=100)
+    return ChartData(labels, [Dataset("Paid", paid), Dataset("Refunded", refunded)])
+
+
+async def share(ctx: Context) -> dict:
+    return {
+        "labels": ["Paid", "Refunded"],
+        "Orders": [await ctx.count(Order, status=s) for s in ("paid", "refunded")],
+    }
+
+
+fort.set_dashboard(
+    Chart("Orders", orders_by_status, kind="bar"),
+    Chart("Share", share, kind="doughnut"),
+    Counts(),
+)
+```
+
+`daily()` follows the dashboard's 7/30/90-day control unless you pass `days=`.
+Anything else — a sum, a join, numbers from another service — is yours to
+compute however you like; return `ChartData`, or a dict of `labels` plus one
+list per series.
+
+Every chart is SVG drawn by the server, so it works with JavaScript off. To
+have Chart.js draw them instead — tooltips, smooth curves, the lot — name it:
+
+```python
+FastFortSettings(
+    ui={
+        "chart_library": "chartjs",
+        "chart_url": "https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js",
+    },
+)
+```
+
+That adds one origin to the CSP `script-src` (none at all if `chart_url` is a
+path you serve yourself), loads the library on the dashboard only, and paints
+every chart — the built-in trend cards included — in the admin's own accent,
+following dark mode. The server's drawing stays underneath until Chart.js has
+drawn, so a CDN that never answers still leaves a chart. `Chart(..., renderer="svg")`
+keeps one chart on the server's drawing.
 
 ---
 

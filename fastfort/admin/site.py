@@ -45,6 +45,7 @@ from fastfort.ui.renderer import Renderer
 from fastfort.ui.theming import Theme
 
 from . import hierarchy
+from .account import AccountViews, register_account_routes
 from .api_tokens import REVOKE_ACTION
 from .auth_views import build_auth_router
 from .dashboard import Context as DashboardContext
@@ -70,6 +71,7 @@ from .inlines import (
     build_inline_set,
 )
 from .messages import Message, MessageLevel, Messages
+from .notifications import load_inbox, register_notification_routes
 from .options import DELETE_ACTION, EDIT_ACTION, RESTORE_ACTION, ModelAdmin
 from .protection import AccountGuard
 from .security import LANGUAGE_COOKIE, make_guard, safe_next_url, set_csrf_cookie
@@ -106,7 +108,14 @@ CSS_SHEETS = (
 #: the front end's weight, and the great majority of admin pages have no
 #: geometry, array or hstore column at all.
 SCRIPTS = frozenset(
-    {"boot.js", "fastfort.js", "fastfort-geo.js", "fastfort-data.js", "fastfort-richtext.js"}
+    {
+        "boot.js",
+        "fastfort.js",
+        "fastfort-geo.js",
+        "fastfort-data.js",
+        "fastfort-richtext.js",
+        "fastfort-charts.js",
+    }
 )
 
 #: The bundle each widget needs, over and above the everyday one.
@@ -283,6 +292,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             "user_identity": _user_identity(fort, user),
             "is_superuser": user is not None and fort.user_config.is_superuser(user),
             "logout_url": f"{admin_url}/logout",
+            "account_url": f"{admin_url}/account",
             "csrf_field": auth.csrf.field_name,
             "csrf_token": request.scope.get("fastfort_csrf", ""),
             "settings": settings,
@@ -297,6 +307,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             # admin to render a number nobody navigates by.
             "favorites_url": f"{admin_url}/favorites" if fort.favorites is not None else None,
             "favorites_current": request.url.path.rstrip("/") == f"{admin_url}/favorites",
+            # The bell, when notifications are on: `load_inbox` fetched it after
+            # the gate, so this stays a plain read of the scope.
+            "notifications_url": (
+                f"{admin_url}/notifications" if fort.notifications is not None else None
+            ),
+            "inbox": request.scope.get("fastfort_inbox"),
             "activity_url": f"{admin_url}/activity" if fort.audit_log is not None else None,
             "activity_current": request.url.path.rstrip("/") == f"{admin_url}/activity",
             "nav": _navigation(fort, list_url),
@@ -312,6 +328,8 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             # StrictUndefined, so a template reading a name one view forgot to
             # set is an error, not an empty loop.
             "extra_scripts": (),
+            # A third-party chart library, on the one page that draws charts.
+            "chart_script": "",
             "breadcrumbs": (),
             # Only a form opened from a relation field is a popup; every other
             # page gets the shell. Declared here so no template has to guard.
@@ -332,7 +350,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
     #: inside each view, because a view that forgets to check looks exactly like
     #: one that decided not to.
     router = APIRouter(
-        tags=["fastfort-admin"], dependencies=[Depends(_remember(make_guard(auth, settings), auth))]
+        tags=["fastfort-admin"],
+        dependencies=[
+            Depends(_remember(make_guard(auth, settings), auth)),
+            # After the gate, which is what puts the user on the scope.
+            Depends(load_inbox(fort)),
+        ],
     )
 
     def _popup_result(
@@ -579,6 +602,23 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             },
         )
 
+    # -- the signed-in person's own account ----------------------------------
+
+    # Before every `/{model_key}/` route, so a model keyed "account" cannot
+    # shadow it -- see `register_account_routes`.
+    shell = AccountViews(
+        fort=fort,
+        auth=auth,
+        notices=notices,
+        base_context=base_context,
+        page=page,
+        redirect=redirect,
+        verify_csrf=verify_csrf,
+        translator_for=translator_for,
+    )
+    register_account_routes(router, shell)
+    register_notification_routes(router, shell)
+
     # -- dashboard ----------------------------------------------------------
 
     @router.get("/", response_class=HTMLResponse, name="fastfort:dashboard")
@@ -601,7 +641,9 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             )
 
         context = base_context(request, None) | {
-            "page_title": "Dashboard",
+            # Translated like every other page's title: left as a literal, the
+            # browser tab said "Dashboard" on an admin in any language.
+            "page_title": translator_for(request)("Dashboard"),
             "cards": cards,
             "models": len(fort.registry),
             "dialect": fort.backend.dialect,
@@ -610,6 +652,14 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             "days": days,
             "range_chosen": chosen,
         }
+        if settings.ui.chart_library:
+            # The library first, then the call that hands it the numbers --
+            # both deferred, so document order is execution order. Only on this
+            # page: no other page has a chart to draw.
+            context |= {
+                "chart_script": settings.ui.chart_url,
+                "extra_scripts": ("fastfort-charts.js",),
+            }
         return page(request, "dashboard.html", context)
 
     # -- favorites ----------------------------------------------------------
@@ -1699,6 +1749,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
             )
             cleaned = form.bind(submitted)
             # Bound before anything is written, for the same reason as in
@@ -1824,6 +1875,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
                 locked=guard.locked_fields(
                     model_key, instance, actor=await fort.auth.current_user(request)
                 ),
@@ -1881,6 +1933,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 remote_relations=remote,
                 auth_settings=settings.auth,
                 media=settings.media,
+                translate=translator_for(request),
                 # The same names the form rendered read-only. Without it here a
                 # protected password could still be set by posting the field,
                 # which is the half of a read-only control that matters.
@@ -2416,7 +2469,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             except (ValidationError, AdapterError, ValueError) as exc:
                 await uow.rollback()
                 message = getattr(exc, "message", str(exc))
-                return redirect(target, notices.danger(f"The edit failed: {message}"))
+                return redirect(
+                    target,
+                    notices.danger(
+                        translate("The edit failed: {message}", message=translate(message))
+                    ),
+                )
 
         await emit_writes(request, written)
 
@@ -2437,6 +2495,7 @@ def build_admin_router(fort: FastFort) -> APIRouter:
         question: `/action` is told what to do and to which rows, while this
         arrives from a page that has already asked which field and what value.
         """
+        translate = translator_for(request)
         model_admin = _require_admin(admin_for, model_key)
         entry = fort.registry.entry_for_key(model_key)
         target = list_url(model_key)
@@ -2493,7 +2552,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
                 await uow.commit()
             except (AdapterError, ValidationError) as exc:
                 await uow.rollback()
-                return redirect(target, notices.danger(f"The edit failed: {exc.message}"))
+                return redirect(
+                    target,
+                    notices.danger(
+                        translate("The edit failed: {message}", message=translate(exc.message))
+                    ),
+                )
 
         await emit_writes(request, written)
 

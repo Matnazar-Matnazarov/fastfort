@@ -120,7 +120,11 @@ class SecurityHeadersMiddleware:
         # setting names one: the alternative people reach for is `unsafe-inline`,
         # which turns the whole policy off.
         editor = _origin_of(self.settings.ui.richtext_url)
-        script_src = f"'self' {editor}" if editor else "'self'"
+        # A chart library, likewise: one origin, only when a project named one,
+        # and none at all when it serves the file itself.
+        chart = _origin_of(self.settings.ui.chart_url) if self.settings.ui.chart_library else ""
+        extra = " ".join(dict.fromkeys(origin for origin in (editor, chart) if origin))
+        script_src = f"'self' {extra}" if extra else "'self'"
         style_src = f"'self' 'unsafe-inline' {editor}" if editor else "'self' 'unsafe-inline'"
 
         # Likewise for map tiles: one named origin, added only when a project
@@ -196,6 +200,33 @@ def set_session_cookie(response: Response, value: str, settings: FastFortSetting
         httponly=security.cookie_httponly,
         samesite=security.cookie_samesite,
     )
+
+
+#: The half-finished sign-in: a password proved, a code still owed. Its own
+#: name, so nothing that reads the session cookie can mistake it for one.
+PENDING_COOKIE = "ff_two_factor"
+
+
+def set_pending_cookie(response: Response, value: str, settings: FastFortSettings) -> None:
+    """Carry a correct password to the code page, for five minutes and no more."""
+    from fastfort.auth.service import PENDING_TTL
+
+    security = settings.security
+    response.set_cookie(
+        PENDING_COOKIE,
+        value,
+        max_age=PENDING_TTL,
+        path=security.cookie_path,
+        domain=security.cookie_domain,
+        secure=security.cookie_secure,
+        httponly=True,
+        samesite=security.cookie_samesite,
+    )
+
+
+def clear_pending_cookie(response: Response, settings: FastFortSettings) -> None:
+    security = settings.security
+    response.delete_cookie(PENDING_COOKIE, path=security.cookie_path, domain=security.cookie_domain)
 
 
 def clear_session_cookie(response: Response, settings: FastFortSettings) -> None:

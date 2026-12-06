@@ -16,7 +16,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="same-origin" />
-    <title>{{ _("Sign in") }} · {{ _(settings.project_name) }}</title>
+    <title>{{ _("Sign in") if step == "password" else _("Two-step verification") }} · {{ _(settings.project_name) }}</title>
     <link rel="icon" href="{{ theme.favicon_url or static_url + '/favicon.svg' }}" />
     {% for stylesheet in stylesheets %}
       <link rel="stylesheet" href="{{ stylesheet }}" />
@@ -36,7 +36,7 @@
         <span>{{ _(settings.project_name) }}</span>
       </div>
 
-      <h1 class="ff-h2">{{ _("Sign in") }}</h1>
+      <h1 class="ff-h2">{{ _("Sign in") if step == "password" else _("Two-step verification") }}</h1>
       <p class="ff-muted">{{ _("Administration for {project}", project=_(settings.project_name)) }}</p>
 
       {% if error %}
@@ -53,38 +53,67 @@
         </div>
       {% endif %}
 
-      <form class="ff-stack ff-mt-6" method="post" action="{{ login_url }}" novalidate>
-        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
-        <input type="hidden" name="next" value="{{ next_url }}" />
+      {% if step == "code" %}
+        <p class="ff-muted ff-mt-4">{{ _("Open your authenticator app and enter the six-digit code it shows for this account.") }}</p>
+        <form class="ff-stack ff-mt-6" method="post" action="{{ verify_url }}" novalidate>
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+          <input type="hidden" name="next" value="{{ next_url }}" />
 
-        <label class="ff-field">
-          <span class="ff-label">{{ identity_label }}</span>
-          <input
-            class="ff-input"
-            type="{{ identity_type }}"
-            name="identity"
-            value="{{ identity }}"
-            autocomplete="username"
-            autocapitalize="none"
-            spellcheck="false"
-            required
-            autofocus
-          />
-        </label>
+          <label class="ff-field">
+            <span class="ff-label">{{ _("Verification code") }}</span>
+            {# `one-time-code` lets a phone offer the code from its own
+               authenticator; `numeric` brings up the digit keypad. Text
+               rather than number, so a leading zero survives. #}
+            <input
+              class="ff-input ff-input--code"
+              type="text"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9 ]*"
+              maxlength="8"
+              required
+              autofocus
+            />
+          </label>
 
-        <label class="ff-field">
-          <span class="ff-label">{{ _("Password") }}</span>
-          <input
-            class="ff-input"
-            type="password"
-            name="password"
-            autocomplete="current-password"
-            required
-          />
-        </label>
+          <button class="ff-btn ff-btn--primary ff-w-full ff-mt-2" type="submit">{{ _("Verify") }}</button>
+        </form>
+        <p class="ff-subtle ff-mt-4"><a class="ff-link" href="{{ login_url }}">{{ _("Use a different account") }}</a></p>
+      {% else %}
+        <form class="ff-stack ff-mt-6" method="post" action="{{ login_url }}" novalidate>
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+          <input type="hidden" name="next" value="{{ next_url }}" />
 
-        <button class="ff-btn ff-btn--primary ff-w-full ff-mt-2" type="submit">{{ _("Sign in") }}</button>
-      </form>
+          <label class="ff-field">
+            <span class="ff-label">{{ identity_label }}</span>
+            <input
+              class="ff-input"
+              type="{{ identity_type }}"
+              name="identity"
+              value="{{ identity }}"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              autofocus
+            />
+          </label>
+
+          <label class="ff-field">
+            <span class="ff-label">{{ _("Password") }}</span>
+            <input
+              class="ff-input"
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+
+          <button class="ff-btn ff-btn--primary ff-w-full ff-mt-2" type="submit">{{ _("Sign in") }}</button>
+        </form>
+      {% endif %}
 
       {% if insecure_transport %}
         <p class="ff-subtle ff-mt-6">

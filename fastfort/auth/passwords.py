@@ -11,6 +11,7 @@ tell registered addresses from unregistered ones by timing the response.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -112,33 +113,53 @@ def needs_rehash(hashed: str) -> bool:
         return True
 
 
-def validate_password(password: str, settings: AuthSettings, *, identity: str = "") -> None:
+def validate_password(
+    password: str,
+    settings: AuthSettings,
+    *,
+    identity: str = "",
+    translate: Callable[..., str] | None = None,
+) -> None:
     """Raise `ValidationError` if a password is too weak to accept.
 
     Length first, because it is the single strongest factor, then the obvious
     rejections. Deliberately not a composition rule ("one uppercase, one digit"):
     those push people towards `Password1!` and measurably reduce entropy.
+
+    `translate` is the page's translator. The CLI has none and gets English; the
+    admin passes its own, because these sentences carry numbers and a sentence
+    with a number already in it is a sentence no catalogue can look up -- which
+    is why "Use at least 10 characters" stayed English on an Uzbek page.
     """
+    translate = translate or _english
     problems: list[str] = []
 
     if len(password) < settings.password_min_length:
         problems.append(
-            f"Use at least {settings.password_min_length} characters "
-            f"(this one has {len(password)})."
+            translate(
+                "Use at least {n} characters (this one has {count}).",
+                n=settings.password_min_length,
+                count=len(password),
+            )
         )
 
     lowered = password.lower()
     if settings.password_reject_common and lowered in _COMMON:
-        problems.append("This is one of the most commonly used passwords.")
+        problems.append(translate("This is one of the most commonly used passwords."))
 
     if identity and lowered and lowered in identity.lower():
-        problems.append("The password must not be part of your username or email.")
+        problems.append(translate("The password must not be part of your username or email."))
 
     if len(set(password)) < 5:
-        problems.append("Use more than a handful of distinct characters.")
+        problems.append(translate("Use more than a handful of distinct characters."))
 
     if problems:
         raise ValidationError(
-            "That password cannot be used.",
+            translate("That password cannot be used."),
             field_errors={"password": problems},
         )
+
+
+def _english(text: str, /, **placeholders: object) -> str:
+    """The translator for a caller that has none: the source, filled in."""
+    return text.format(**placeholders) if placeholders else text

@@ -127,7 +127,9 @@ def _translated_literals() -> set[str]:
 
     for path in package.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        found |= set(re.findall(r'(?:translate|label_of)\(\s*"((?:[^"\\]|\\.)*)"', text))
+        found |= set(
+            re.findall(r'(?:translate|translatable|label_of)\(\s*"((?:[^"\\]|\\.)*)"', text)
+        )
 
     return found
 
@@ -598,3 +600,27 @@ def test_sentence_case_leaves_the_rest_of_the_text_alone() -> None:
     assert sentence_case("aPI tokens") == "API tokens"
     assert sentence_case("") == ""
     assert isinstance(sentence_case(Markup("x &amp; y")), Markup)
+
+
+async def test_a_validation_message_is_translated(client: httpx.AsyncClient) -> None:
+    """A rejected value used to be explained in English on every language's page.
+
+    The parser that refuses "abc" for a whole number knows nothing of the
+    request, so its message is marked `translatable` and translated where the
+    form renders it.
+    """
+    from tests.conftest import sign_in
+
+    await sign_in(client)
+    await client.post("/admin/language", data={"language": "uz", "next": "/admin/"})
+    form = await page(client, "/admin/shop.product/add")
+    token = re.search(r'name="_csrf" value="([^"]+)"', form)
+    assert token
+
+    response = await client.post(
+        "/admin/shop.product/add",
+        data={"_csrf": token.group(1), "name": "Widget", "price": "1", "stock": "abc"},
+    )
+    body = html.unescape(response.text)
+    assert "Butun son kiriting." in body
+    assert "Enter a whole number." not in body

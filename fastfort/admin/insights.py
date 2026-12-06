@@ -324,7 +324,14 @@ async def build_recent(
     return tuple(rows)
 
 
-async def build_series(counter: object, spec: ModelSpec, *, days: int, field: str = "") -> Series:
+async def build_series(
+    counter: object,
+    spec: ModelSpec,
+    *,
+    days: int,
+    field: str = "",
+    where: tuple[Filter, ...] = (),
+) -> Series:
     """Count rows per day for the last `days` days, ending today.
 
     `counter` is anything with an async `count(ListQuery)` -- the adapter, in
@@ -334,6 +341,9 @@ async def build_series(counter: object, spec: ModelSpec, *, days: int, field: st
     timestamp into days is written differently on every database and this layer
     does not get to write SQL. The cost is a fixed, small number of indexed
     counts, bounded by `days` and not by how big the table is.
+
+    `where` narrows every day's count the same way -- "paid orders per day" --
+    and is already validated by whoever built it.
     """
     column = field or signup_field(spec)
     if not column:
@@ -352,6 +362,7 @@ async def build_series(counter: object, spec: ModelSpec, *, days: int, field: st
                 count=await counter.count(  # type: ignore[attr-defined]
                     ListQuery(
                         filters=(
+                            *where,
                             Filter(column, FilterOperator.GTE, day.isoformat()),
                             Filter(
                                 column,

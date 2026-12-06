@@ -37,6 +37,13 @@ _CANDIDATES = {
     "superuser_field": ("is_superuser", "is_admin", "superuser"),
 }
 
+#: Optional fields: detected when present, and nothing is wrong when they are
+#: not. The second factor is the only one so far -- a user model without a
+#: column for it is a project that has not turned it on, not a misconfiguration.
+_OPTIONAL_CANDIDATES = {
+    "totp_field": ("totp_secret", "otp_secret", "two_factor_secret"),
+}
+
 
 @dataclass(frozen=True, slots=True)
 class UserModelConfig:
@@ -49,6 +56,9 @@ class UserModelConfig:
     active_field: str = "is_active"
     staff_field: str = "is_staff"
     superuser_field: str = "is_superuser"
+    #: The column holding an account's TOTP secret, or `""` when the model has
+    #: none and two-factor sign-in is therefore off.
+    totp_field: str = ""
 
     @classmethod
     def detect(
@@ -80,6 +90,13 @@ class UserModelConfig:
                 missing.append(f"{field_name} (tried: {', '.join(candidates)})")
             else:
                 resolved[field_name] = found
+
+        for field_name, candidates in _OPTIONAL_CANDIDATES.items():
+            explicit = overrides.get(field_name)
+            if explicit is not None:
+                resolved[field_name] = explicit
+            else:
+                resolved[field_name] = next((name for name in candidates if has(name)), "")
 
         if missing:
             listed = "\n".join(f"  - {item}" for item in missing)
@@ -127,6 +144,8 @@ class UserModelConfig:
             "active_field": self.active_field,
             "staff_field": self.staff_field,
             "superuser_field": self.superuser_field,
+            # Checked only when named: an empty name means "off", not "missing".
+            **({"totp_field": self.totp_field} if self.totp_field else {}),
         }
 
     def _public_attributes(self) -> list[str]:
@@ -154,6 +173,17 @@ class UserModelConfig:
 
     def is_superuser(self, user: Any) -> bool:
         return bool(getattr(user, self.superuser_field, False))
+
+    @property
+    def supports_two_factor(self) -> bool:
+        return bool(self.totp_field)
+
+    def totp_secret_of(self, user: Any) -> str:
+        """The account's TOTP secret, or `""` when it has not enrolled."""
+        if not self.totp_field or user is None:
+            return ""
+        value = getattr(user, self.totp_field, None)
+        return str(value) if value else ""
 
 
 def _presence(model: type, known: frozenset[str] | None) -> Callable[[str], bool]:

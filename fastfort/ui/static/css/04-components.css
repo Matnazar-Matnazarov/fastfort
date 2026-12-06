@@ -1263,3 +1263,201 @@ a.ff-related-list__model {
 .ff-flex-1 { flex: 1 1 auto; }
 .ff-text-center { text-align: center; }
 .ff-nowrap { white-space: nowrap; }
+
+/* ===========================================================================
+ * Notification bell
+ *
+ * A <details>, like the account menu, so it works without script. The panel
+ * drops below the top bar and is pinned to the bell's end edge: the bell sits
+ * near the end of the bar, and a panel centred on it ran off the page.
+ * ======================================================================== */
+
+.ff-bell {
+  position: relative;
+}
+
+.ff-bell > summary {
+  position: relative;
+  list-style: none;
+}
+
+.ff-bell > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ff-bell__count {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  min-inline-size: 1.125rem;
+  padding: 0 0.25rem;
+  border: 2px solid var(--ff-surface);
+  border-radius: var(--ff-radius-full);
+  background: var(--ff-accent);
+  color: var(--ff-accent-text);
+  font-size: 0.625rem;
+  font-weight: var(--ff-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.875rem;
+  text-align: center;
+}
+
+.ff-bell__panel {
+  position: absolute;
+  z-index: var(--ff-z-dropdown);
+  inset-block-start: calc(100% + var(--ff-space-2));
+  inset-inline-end: 0;
+  inline-size: min(22rem, calc(100vw - var(--ff-space-6)));
+  background: var(--ff-surface-raised);
+  border: 1px solid var(--ff-border);
+  border-radius: var(--ff-radius-lg);
+  box-shadow: var(--ff-shadow-lg);
+  overflow: hidden;
+}
+
+.ff-bell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ff-space-3);
+  padding: var(--ff-space-3) var(--ff-space-4);
+  border-block-end: 1px solid var(--ff-border);
+}
+
+.ff-bell__title {
+  font-weight: var(--ff-weight-semibold);
+}
+
+/* A form button dressed as a link: without the reset it is a grey slab, and
+ * it wrapped onto two lines beside the title. */
+.ff-bell__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--ff-text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ff-bell__list,
+.ff-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ff-bell__list {
+  max-block-size: 22rem;
+  overflow-y: auto;
+  padding: var(--ff-space-1);
+}
+
+.ff-bell__empty {
+  margin: 0;
+  padding: var(--ff-space-6) var(--ff-space-4);
+  color: var(--ff-text-muted);
+  text-align: center;
+}
+
+.ff-bell__all {
+  display: block;
+  padding: var(--ff-space-2) var(--ff-space-4);
+  border-block-start: 1px solid var(--ff-border);
+  color: var(--ff-accent);
+  font-size: var(--ff-text-sm);
+  text-align: center;
+  text-decoration: none;
+}
+
+.ff-bell__all:hover {
+  background: var(--ff-surface-hover);
+}
+
+/* One notification: a whole-row button, because opening it is a form post.
+ * Reset to look like a row, not a control. */
+.ff-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ff-space-3);
+  inline-size: 100%;
+  padding: var(--ff-space-2) var(--ff-space-3);
+  border: 0;
+  border-radius: var(--ff-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ff-note:hover,
+.ff-note:focus-visible {
+  background: var(--ff-surface-hover);
+}
+
+/* The level is a dot, and the dot is the accent unless the level says
+ * otherwise: colour here is a hint, the title carries the meaning. */
+.ff-note__dot {
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-block-start: 0.4rem;
+  border-radius: var(--ff-radius-full);
+  background: var(--ff-accent);
+}
+
+.ff-note--success .ff-note__dot {
+  background: var(--ff-success);
+}
+
+.ff-note--warning .ff-note__dot {
+  background: var(--ff-warning);
+}
+
+.ff-note--error .ff-note__dot {
+  background: var(--ff-danger);
+}
+
+.ff-note__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.ff-note__title {
+  font-weight: var(--ff-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.ff-note__body {
+  color: var(--ff-text-muted);
+  font-size: var(--ff-text-sm);
+  white-space: pre-line;
+}
+
+.ff-note__time {
+  color: var(--ff-text-subtle);
+  font-size: var(--ff-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ff-notes {
+  padding: var(--ff-space-2);
+}
+
+.ff-notes__item + .ff-notes__item {
+  border-block-start: 1px solid var(--ff-border);
+}
+
+/* Read ones stay, quieter: the page is history as well as an inbox. */
+.ff-notes__item.is-read .ff-note__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ff-border-strong);
+}
+
+.ff-notes__item.is-read .ff-note__title {
+  font-weight: var(--ff-weight-normal);
+  color: var(--ff-text-muted);
+}

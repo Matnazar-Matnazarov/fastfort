@@ -44,6 +44,14 @@
   --ff-accent-border: oklch(0.8 calc(var(--ff-c) * 0.6) var(--ff-h));
   --ff-accent: oklch(0.55 var(--ff-c) var(--ff-h));
   --ff-accent-hover: oklch(0.48 var(--ff-c) var(--ff-h));
+
+  /* --- Chart series -----------------------------------------------------
+   * A chart of two to four series cannot be four hues and stay one palette,
+   * so the series after the accent are lightness steps of it, far enough
+   * apart to read in both themes. Lines also differ by stroke pattern. */
+  --ff-series-1: oklch(0.75 calc(var(--ff-c) * 0.7) var(--ff-h));
+  --ff-series-2: oklch(0.38 calc(var(--ff-c) * 0.8) var(--ff-h));
+  --ff-series-3: oklch(0.86 calc(var(--ff-c) * 0.45) var(--ff-h));
   --ff-accent-active: oklch(0.42 var(--ff-c) var(--ff-h));
   --ff-accent-text: oklch(0.99 0 0);
 
@@ -204,6 +212,9 @@
     --ff-accent-muted: oklch(0.34 calc(var(--ff-c) * 0.45) var(--ff-h));
     --ff-accent-border: oklch(0.45 calc(var(--ff-c) * 0.7) var(--ff-h));
     --ff-accent: oklch(0.72 var(--ff-c) var(--ff-h));
+    --ff-series-1: oklch(0.55 var(--ff-c) var(--ff-h));
+    --ff-series-2: oklch(0.88 calc(var(--ff-c) * 0.5) var(--ff-h));
+    --ff-series-3: oklch(0.42 calc(var(--ff-c) * 0.7) var(--ff-h));
     --ff-accent-hover: oklch(0.79 var(--ff-c) var(--ff-h));
     --ff-accent-active: oklch(0.84 var(--ff-c) var(--ff-h));
     --ff-accent-text: oklch(0.18 0.02 var(--ff-h));
@@ -260,6 +271,9 @@
   --ff-accent-border: oklch(0.45 calc(var(--ff-c) * 0.7) var(--ff-h));
   --ff-accent: oklch(0.72 var(--ff-c) var(--ff-h));
   --ff-accent-hover: oklch(0.79 var(--ff-c) var(--ff-h));
+  --ff-series-1: oklch(0.55 var(--ff-c) var(--ff-h));
+  --ff-series-2: oklch(0.88 calc(var(--ff-c) * 0.5) var(--ff-h));
+  --ff-series-3: oklch(0.42 calc(var(--ff-c) * 0.7) var(--ff-h));
   --ff-accent-active: oklch(0.84 var(--ff-c) var(--ff-h));
   --ff-accent-text: oklch(0.18 0.02 var(--ff-h));
 

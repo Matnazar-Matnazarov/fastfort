@@ -460,3 +460,136 @@
   letter-spacing: 0.02em;
   color: var(--ff-text-subtle);
 }
+
+/* ===========================================================================
+ * A project's own chart: up to four series in one hue
+ *
+ * The palette is one hue by design, so series cannot be four colours. They
+ * are four lightness steps of the accent (`--ff-series-N` in the tokens) and,
+ * for lines, four stroke patterns, because lightness alone is not a
+ * difference everybody can see. The legend shows the same swatch.
+ * ======================================================================== */
+
+.ff-series--0 {
+  --ff-series: var(--ff-accent);
+}
+
+.ff-series--1 {
+  --ff-series: var(--ff-series-1);
+}
+
+.ff-series--2 {
+  --ff-series: var(--ff-series-2);
+}
+
+.ff-series--3 {
+  --ff-series: var(--ff-series-3);
+}
+
+.ff-plot__line.ff-series {
+  stroke: var(--ff-series);
+}
+
+.ff-plot__line.ff-series--1 {
+  stroke-dasharray: 6 4;
+}
+
+.ff-plot__line.ff-series--2 {
+  stroke-dasharray: 2 3;
+}
+
+.ff-plot__line.ff-series--3 {
+  stroke-dasharray: 10 3 2 3;
+}
+
+.ff-plot__area[class*="ff-series--"] {
+  fill: var(--ff-series);
+}
+
+.ff-plot__bar[class*="ff-series--"] {
+  background: var(--ff-series);
+}
+
+.ff-plot__slot:hover .ff-plot__bar[class*="ff-series--"] {
+  background: var(--ff-series);
+  opacity: 0.85;
+}
+
+/* Grouped bars: the series of one label side by side, the groups apart. */
+.ff-plot__group {
+  gap: 1px;
+}
+
+.ff-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-space-2) var(--ff-space-4);
+  margin: var(--ff-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ff-text-sm);
+}
+
+.ff-legend--stack {
+  flex-direction: column;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.ff-legend__item {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+  min-inline-size: 0;
+}
+
+.ff-legend__swatch {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: 3px;
+  background: var(--ff-series);
+}
+
+.ff-legend__value {
+  margin-inline-start: auto;
+  padding-inline-start: var(--ff-space-2);
+  font-variant-numeric: tabular-nums;
+  color: var(--ff-text-muted);
+}
+
+/* A ring keeps its aspect ratio: stretched, it would be an ellipse, and an
+ * ellipse reads as different proportions than the ones being shown. */
+.ff-donut {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) 1fr;
+  align-items: center;
+  gap: var(--ff-space-5);
+}
+
+.ff-donut__svg {
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.ff-donut__svg path {
+  fill: var(--ff-series);
+  stroke: var(--ff-surface-raised);
+  stroke-width: 0.8;
+}
+
+.ff-donut__svg path:hover {
+  opacity: 0.85;
+}
+
+.ff-chartjs {
+  position: relative;
+  block-size: 14rem;
+}
+
+@media (width < 40rem) {
+  .ff-donut {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}

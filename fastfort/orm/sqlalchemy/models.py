@@ -278,3 +278,55 @@ class AuditEntryMixin:
             sa.Index(f"ix_{cls.__tablename__}_target", "model_key", "object_key", "at"),
             sa.Index(f"ix_{cls.__tablename__}_at", "at"),
         )
+
+
+class NotificationMixin:
+    """Every column `fastfort.auth.Notifications` needs.
+
+        class Notification(NotificationMixin, Base):
+            __tablename__ = "admin_notification"
+
+        fort.enable_notifications(Notification)
+
+    One row per recipient: a message to five people is five rows, because
+    "read" is a fact about one person, and a shared row with a read flag would
+    mark it read for everybody the first time anybody opened it.
+
+    Addressed by `user_key` -- the account's primary key as text -- for the
+    same reason `ApiTokenMixin` is: a mixin cannot know the user table's name.
+    """
+
+    id: Mapped[int] = mapped_column(
+        sa.BigInteger().with_variant(sa.Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+
+    #: Whose bell this rings.
+    user_key: Mapped[str] = mapped_column(sa.String(64), default="")
+
+    #: One line, shown in the bell's panel. The body is for the page.
+    title: Mapped[str] = mapped_column(sa.String(200), default="")
+    body: Mapped[str] = mapped_column(sa.Text(), default="")
+
+    #: Where opening it goes -- an admin page as a rule, though any path will do.
+    url: Mapped[str] = mapped_column(sa.String(500), default="")
+
+    #: `info`, `success`, `warning` or `error`: the badge colour, nothing more.
+    level: Mapped[str] = mapped_column(sa.String(16), default="info")
+
+    created_at: Mapped[dt.datetime] = mapped_column(
+        sa.DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
+    )
+
+    #: Null until it is opened or cleared. A timestamp rather than a flag, so
+    #: the page can say when -- and so "unread" is a null test an index serves.
+    read_at: Mapped[dt.datetime | None] = mapped_column(
+        sa.DateTime(timezone=True), default=None, nullable=True
+    )
+
+    __tablename__: str
+
+    @declared_attr.directive
+    def __table_args__(cls) -> tuple[Any, ...]:  # noqa: N805
+        # Every read is "this person's, unread first": the bell on every page
+        # asks exactly that, so the index leads with the owner.
+        return (sa.Index(f"ix_{cls.__tablename__}_inbox", "user_key", "read_at"),)

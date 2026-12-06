@@ -28,6 +28,7 @@ from dataclasses import field as dataclass_field
 from typing import TYPE_CHECKING, Any
 
 from fastfort.auth.passwords import hash_password, validate_password
+from fastfort.i18n import translatable
 from fastfort.spec import Choice, FieldSpec, FieldType
 
 from .files import UploadedFile, check_upload, delete_upload, save_upload, stored_path
@@ -46,6 +47,8 @@ from .widgets import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fastfort.core.settings import MediaSettings
     from fastfort.spec import ModelSpec
 
@@ -168,8 +171,13 @@ class Form:
         auth_settings: Any = None,
         media: MediaSettings | None = None,
         locked: frozenset[str] = frozenset(),
+        translate: Callable[..., str] | None = None,
     ) -> None:
         self.spec = spec
+        # Only for sentences composed with a number in them, which the template
+        # cannot look up after the fact. Constant messages are marked with
+        # `translatable` and translated where they render.
+        self._translate = translate
         self.admin = admin
         self.instance = instance
         self._relation_choices = relation_choices or {}
@@ -427,7 +435,7 @@ class Form:
                 if spec.sensitive and self.instance is not None:
                     continue
                 if spec.required:
-                    form_field.errors.append("This field is required.")
+                    form_field.errors.append(translatable("This field is required."))
                     continue
                 cleaned[spec.name] = None
                 form_field.value = None
@@ -482,7 +490,7 @@ class Form:
 
         if not lower_raw and not upper_raw:
             if spec.required:
-                form_field.errors.append("This field is required.")
+                form_field.errors.append(translatable("This field is required."))
                 return
             cleaned[spec.name] = None
             form_field.value = None
@@ -528,17 +536,19 @@ class Form:
                 # says. A `default=""` on a password column is a placeholder, not
                 # a password, and an account created without one is an account
                 # nobody can sign in to.
-                form_field.errors.append("Set a password for the new account.")
+                form_field.errors.append(translatable("Set a password for the new account."))
             return
 
         if entered != confirm:
-            form_field.errors.append("The two passwords do not match.")
+            form_field.errors.append(translatable("The two passwords do not match."))
             return
 
         if self._auth_settings is not None:
             identity = self._identity_hint()
             try:
-                validate_password(entered, self._auth_settings, identity=identity)
+                validate_password(
+                    entered, self._auth_settings, identity=identity, translate=self._translate
+                )
             except Exception as exc:
                 problems = getattr(exc, "field_errors", {}).get("password") or [str(exc)]
                 form_field.errors.extend(problems)
@@ -573,7 +583,9 @@ class Form:
 
         if isinstance(upload, UploadedFile) and upload.chosen:
             if self._media is None:
-                form_field.errors.append("File uploads are not configured for this admin.")
+                form_field.errors.append(
+                    translatable("File uploads are not configured for this admin.")
+                )
                 return
             if len(upload.content) > self._media.upload_limit:
                 form_field.errors.append(

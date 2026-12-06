@@ -26,6 +26,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from fastfort.i18n import translatable
 from fastfort.spec import FieldSpec, FieldType, geo
 
 __all__ = [
@@ -68,19 +69,19 @@ def parse_value(raw: str, spec: FieldSpec) -> Any:
         try:
             return int(text)
         except ValueError:
-            raise ValueError("Enter a whole number.") from None
+            raise ValueError(translatable("Enter a whole number.")) from None
 
     if spec.type is FieldType.FLOAT:
         try:
             return float(text)
         except ValueError:
-            raise ValueError("Enter a number.") from None
+            raise ValueError(translatable("Enter a number.")) from None
 
     if spec.type is FieldType.DECIMAL:
         try:
             return Decimal(text)
         except InvalidOperation:
-            raise ValueError("Enter a number, for example 1234.56.") from None
+            raise ValueError(translatable("Enter a number, for example 1234.56.")) from None
 
     if spec.type is FieldType.MONEY:
         return _parse_money(text)
@@ -89,13 +90,13 @@ def parse_value(raw: str, spec: FieldSpec) -> Any:
         try:
             return dt.date.fromisoformat(text)
         except ValueError:
-            raise ValueError("Enter a date as YYYY-MM-DD.") from None
+            raise ValueError(translatable("Enter a date as YYYY-MM-DD.")) from None
 
     if spec.type is FieldType.DATETIME:
         try:
             parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
         except ValueError:
-            raise ValueError("Enter a date and time as YYYY-MM-DD HH:MM.") from None
+            raise ValueError(translatable("Enter a date and time as YYYY-MM-DD HH:MM.")) from None
         # A naive value from a datetime-local input is read as UTC, so the column
         # never receives a mix of aware and naive values.
         return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
@@ -104,7 +105,7 @@ def parse_value(raw: str, spec: FieldSpec) -> Any:
         try:
             return dt.time.fromisoformat(text)
         except ValueError:
-            raise ValueError("Enter a time as HH:MM.") from None
+            raise ValueError(translatable("Enter a time as HH:MM.")) from None
 
     if spec.type is FieldType.DURATION:
         return parse_duration(text)
@@ -140,7 +141,7 @@ def parse_value(raw: str, spec: FieldSpec) -> Any:
         try:
             return uuid.UUID(text)
         except ValueError:
-            raise ValueError("Enter a valid UUID.") from None
+            raise ValueError(translatable("Enter a valid UUID.")) from None
 
     if spec.type is FieldType.JSON:
         try:
@@ -149,7 +150,7 @@ def parse_value(raw: str, spec: FieldSpec) -> Any:
             raise ValueError(f"Enter valid JSON ({exc.msg} at position {exc.pos}).") from None
 
     if spec.type is FieldType.EMAIL and "@" not in text:
-        raise ValueError("Enter an email address.")
+        raise ValueError(translatable("Enter an email address."))
 
     if spec.choices and not any(str(choice.value) == text for choice in spec.choices):
         allowed = ", ".join(str(choice.value) for choice in spec.choices)
@@ -172,7 +173,7 @@ def _parse_boolean(text: str) -> bool:
         return True
     if lowered in _FALSE:
         return False
-    raise ValueError("Enter true or false.")
+    raise ValueError(translatable("Enter true or false."))
 
 
 def parse_duration(text: str) -> dt.timedelta:
@@ -190,16 +191,18 @@ def parse_duration(text: str) -> dt.timedelta:
         try:
             days = int(head.strip())
         except ValueError:
-            raise ValueError("Enter a duration as HH:MM:SS, or 2d HH:MM:SS.") from None
+            raise ValueError(
+                translatable("Enter a duration as HH:MM:SS, or 2d HH:MM:SS.")
+            ) from None
 
     parts = remainder.strip().split(":") if remainder.strip() else ["0"]
     if len(parts) > 3:
-        raise ValueError("Enter a duration as HH:MM:SS, or 2d HH:MM:SS.")
+        raise ValueError(translatable("Enter a duration as HH:MM:SS, or 2d HH:MM:SS."))
 
     try:
         numbers = [float(part) for part in parts]
     except ValueError:
-        raise ValueError("Enter a duration as HH:MM:SS, or 2d HH:MM:SS.") from None
+        raise ValueError(translatable("Enter a duration as HH:MM:SS, or 2d HH:MM:SS.")) from None
 
     # Right-aligned, so "90" is ninety seconds and "1:30" is a minute and a half.
     while len(numbers) < 3:
@@ -302,7 +305,9 @@ def _parse_inet(text: str) -> str:
     try:
         ipaddress.ip_interface(text)
     except ValueError:
-        raise ValueError("Enter an IP address or network, as 192.168.1.5 or 10.0.0.0/8.") from None
+        raise ValueError(
+            translatable("Enter an IP address or network, as 192.168.1.5 or 10.0.0.0/8.")
+        ) from None
     return text
 
 
@@ -321,7 +326,7 @@ def _parse_macaddr(text: str) -> str:
     """
     hex_only = re.sub(r"[:\-.]", "", text)
     if not _MAC_HEX_RE.match(hex_only):
-        raise ValueError("Enter a MAC address, as aa:bb:cc:dd:ee:ff.")
+        raise ValueError(translatable("Enter a MAC address, as aa:bb:cc:dd:ee:ff."))
     hex_only = hex_only.lower()
     return ":".join(hex_only[i : i + 2] for i in range(0, len(hex_only), 2))
 
@@ -367,7 +372,7 @@ def _parse_money(text: str) -> str:
     try:
         amount = Decimal(cleaned)
     except InvalidOperation:
-        raise ValueError("Enter an amount, for example 1234.56.") from None
+        raise ValueError(translatable("Enter an amount, for example 1234.56.")) from None
     return str(amount)
 
 
@@ -382,7 +387,7 @@ def _parse_bits(text: str) -> str:
     """
     cleaned = text.strip()
     if not cleaned or any(char not in "01" for char in cleaned):
-        raise ValueError("Enter 0s and 1s only.")
+        raise ValueError(translatable("Enter 0s and 1s only."))
     return cleaned
 
 
@@ -410,7 +415,9 @@ def _parse_range_text(text: str, bound_type: FieldType) -> tuple[Any, Any, str]:
         return (None, None, "empty")
     match = _RANGE_RE.match(stripped)
     if not match:
-        raise ValueError("Enter a range, as [1, 10) — or (, 5] for an unbounded low end.")
+        raise ValueError(
+            translatable("Enter a range, as [1, 10) — or (, 5] for an unbounded low end.")
+        )
     open_char, lower_text, upper_text, close_char = match.groups()
     lower = _parse_bound(lower_text, bound_type) if lower_text.strip() else None
     upper = _parse_bound(upper_text, bound_type) if upper_text.strip() else None

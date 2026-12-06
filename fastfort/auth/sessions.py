@@ -95,6 +95,15 @@ class SessionCodec:
             return None
         return AdminSession(user_id=user_id, stamp=stamp)
 
+    @staticmethod
+    def read_stamp(stamp: object) -> AdminSession:
+        """A bare stamp, wrapped so `matches` can compare it.
+
+        For the half-finished sign-in, which carries a stamp but is not a
+        session; a non-string stamp becomes one that matches nothing.
+        """
+        return AdminSession(user_id="", stamp=stamp if isinstance(stamp, str) else "\x00")
+
     def matches(self, session: AdminSession, password_hash: str) -> bool:
         """Whether the cookie's stamp still matches the account.
 

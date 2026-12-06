@@ -119,6 +119,11 @@ class AuthSettings(BaseModel):
     lockout_seconds: Annotated[int, Field(ge=1, le=86_400)] = 60
     lockout_window_seconds: Annotated[int, Field(ge=60, le=86_400)] = 900
 
+    #: The name an authenticator app files this account under. Empty means the
+    #: project name, which is what a person scrolling a list of twenty codes is
+    #: looking for.
+    totp_issuer: str = ""
+
     # -- what the admin may do to accounts ---------------------------------
     #
     # All four default to True, which is what the admin has always done: an
@@ -387,6 +392,25 @@ class UISettings(BaseModel):
     #: is what each accepts from a project distributing under the GPL. A
     #: commercial key goes here instead.
     richtext_license_key: str | None = None
+
+    #: Draw the dashboard's charts with Chart.js instead of the server's SVG.
+    #:
+    #: Every chart is still drawn by the server first -- that is what a page
+    #: without script shows, and what is underneath until the library loads --
+    #: and `fastfort-charts.js` (same origin) hands the same numbers to Chart.js
+    #: with the admin's own palette, read from the theme when the chart is
+    #: drawn, so it follows dark mode and the accent::
+    #:
+    #:     UISettings(
+    #:         chart_library="chartjs",
+    #:         chart_url="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js",
+    #:     )
+    #:
+    #: `chart_url` may also be a path the project serves itself, which adds no
+    #: origin to the CSP at all. Set without a `chart_url`, it is a start-up
+    #: error: nothing would load the library it names.
+    chart_library: Literal["chartjs"] | None = None
+    chart_url: str | None = None
     #: Extra stylesheet loaded after the built-in one, for per-project overrides.
     custom_css_url: str | None = None
 
@@ -445,6 +469,16 @@ class UISettings(BaseModel):
     #: How loudly to draw that label. "danger" for production, so the difference
     #: between the two windows someone has open is visible without reading.
     environment_tone: Literal["info", "warning", "danger"] = "warning"
+
+    @model_validator(mode="after")
+    def _a_chart_library_needs_a_script(self) -> UISettings:
+        if self.chart_library is not None and not self.chart_url:
+            raise ValueError(
+                f"ui.chart_library is {self.chart_library!r} but ui.chart_url is not set, "
+                "so nothing loads it. Set chart_url to the library's script, for example "
+                "https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.min.js."
+            )
+        return self
 
     @model_validator(mode="after")
     def _an_editor_needs_a_script(self) -> UISettings:

@@ -35,15 +35,21 @@ as `template_dirs`. Nothing here is special-cased for the built-in five.
 
 from __future__ import annotations
 
+import datetime as dt
+import enum
+import inspect
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import NoneType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote
 
+from fastfort.core.exceptions import ImproperlyConfigured
 from fastfort.core.registry import default_model_key
-from fastfort.spec import ListQuery
+from fastfort.spec import Filter, FilterOperator, ListQuery
 
-from . import insights
+from . import charts, insights
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -56,9 +62,12 @@ __all__ = [
     "THIRD",
     "Breakdown",
     "Card",
+    "Chart",
+    "ChartData",
     "Context",
     "Counts",
     "Dashboard",
+    "Dataset",
     "Metric",
     "Recent",
     "Signups",
@@ -149,6 +158,48 @@ class Context:
         if entry is not None:
             return str(self.admin_for(entry.key).title)
         return str(self.spec_for(model).verbose_name_plural)
+
+    # -- statistics a project's own chart is made of ---------------------------
+    #
+    # The two questions nearly every custom chart asks, in Django's lookup
+    # spelling so nobody has to learn a query language for a dashboard:
+    #
+    #     await context.count(Order, status="paid")
+    #     await context.daily(Order, on="created_at", status__in=("paid", "shipped"))
+    #
+    # Both go through the adapter, so they share the page's one transaction and
+    # work the same on every ORM and database. A chart that needs more than
+    # counting -- a sum, a join -- is free to query however the project likes;
+    # these are the convenient path, not the only one.
+
+    async def count(self, model: type, **where: Any) -> int:
+        """Rows of `model` matching `where`. One query."""
+        query = ListQuery(filters=_lookups(self.spec_for(model), where))
+        return int(await self.adapter_for(model).count(query))
+
+    async def daily(
+        self, model: type, *, on: str = "", days: int = 0, **where: Any
+    ) -> tuple[list[str], list[int]]:
+        """Rows per day for the window, as `(labels, counts)`. One query a day.
+
+        `days` defaults to the page's window, so a custom chart follows the
+        range control like the built-in ones do.
+        """
+        spec = self.spec_for(model)
+        column = insights.date_field(spec, on)
+        if not column:
+            raise ImproperlyConfigured(
+                f"{model.__name__} has no date column to count by day.",
+                hint="Name one with on='created_at' (any date or datetime column).",
+            )
+        series = await insights.build_series(
+            self.adapter_for(model),
+            spec,
+            days=self.window(days),
+            field=column,
+            where=_lookups(spec, where),
+        )
+        return [bar.iso for bar in series.bars], [bar.count for bar in series.bars]
 
 
 class Widget:
@@ -248,6 +299,13 @@ class Trend(Widget):
                 "series": series,
                 "bars": self.kind == "bars",
                 "url": context.url_for(self.model),
+                # What Chart.js draws instead, when a project configured it.
+                # Built for every trend and read only when the library is on:
+                # a few hundred bytes, against a second code path to keep true.
+                "chartjs": ChartData(
+                    labels=[bar.iso for bar in series.bars],
+                    datasets=[Dataset(self.title or context.title_for(self.model), series.counts)],
+                ).config("bar" if self.kind == "bars" else "area"),
             },
             span=self.span,
         )
@@ -402,6 +460,247 @@ class Recent(Widget):
             },
             span=self.span,
         )
+
+
+# ---------------------------------------------------------------------------
+# A chart of the project's own numbers
+# ---------------------------------------------------------------------------
+
+#: What `Chart` can draw. All four are drawn by the server; Chart.js, when a
+#: project configured it, draws the same four from the same data.
+ChartKind = Literal["line", "area", "bar", "doughnut"]
+
+#: How many series the server-drawn chart tells apart. The palette is one hue,
+#: so series differ in lightness and in stroke pattern; past four the steps
+#: stop being distinguishable, and a chart with five lines needed a table.
+MAX_SERIES = 4
+
+
+@dataclass(frozen=True, slots=True)
+class Dataset:
+    """One series: a name for the legend, and one number per label."""
+
+    label: str
+    values: Sequence[float]
+
+
+@dataclass(frozen=True, slots=True)
+class ChartData:
+    """Labels along the axis, and one or more series over them.
+
+    Built directly, or from the shapes a function most naturally returns::
+
+        ChartData.of({"labels": [...], "Revenue": [...], "Refunds": [...]})
+        ChartData.of(([...labels], {"Revenue": [...]}))
+    """
+
+    labels: Sequence[str]
+    datasets: Sequence[Dataset]
+
+    @classmethod
+    def of(cls, value: Any) -> ChartData:
+        """Whatever a data function returned, as `ChartData`, or a clear error."""
+        if isinstance(value, ChartData):
+            return value
+        if isinstance(value, tuple) and len(value) == 2:
+            labels, series = value
+            return cls._from(labels, series)
+        if isinstance(value, Mapping) and "labels" in value:
+            rest = {key: values for key, values in value.items() if key != "labels"}
+            return cls._from(value["labels"], rest.get("datasets", rest))
+        raise ImproperlyConfigured(
+            f"A Chart's data returned {type(value).__name__}, which is not a chart.",
+            hint=(
+                "Return ChartData(labels, [Dataset(name, values), ...]), or "
+                "{'labels': [...], 'Series name': [...]}."
+            ),
+        )
+
+    @classmethod
+    def _from(cls, labels: Any, series: Any) -> ChartData:
+        if isinstance(series, Mapping):
+            datasets = [Dataset(str(name), list(values)) for name, values in series.items()]
+        else:
+            datasets = [
+                item if isinstance(item, Dataset) else Dataset(str(item[0]), list(item[1]))
+                for item in series
+            ]
+        return cls(labels=[str(label) for label in labels], datasets=datasets)
+
+    # -- what the server-drawn templates read -------------------------------
+
+    @property
+    def shown(self) -> tuple[Dataset, ...]:
+        return tuple(self.datasets[:MAX_SERIES])
+
+    @property
+    def peak(self) -> float:
+        tallest = max((max(d.values, default=0) for d in self.shown), default=0)
+        return float(tallest) or 1.0
+
+    @property
+    def empty(self) -> bool:
+        return not self.labels or not any(any(d.values) for d in self.shown)
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        return tuple(charts.line_points(list(d.values), peak=self.peak) for d in self.shown)
+
+    @property
+    def areas(self) -> tuple[str, ...]:
+        return tuple(charts.area_path(list(d.values), peak=self.peak) for d in self.shown)
+
+    @property
+    def gridlines(self) -> tuple[float, ...]:
+        return charts.gridlines()
+
+    @property
+    def groups(self) -> tuple[tuple[tuple[str, float, int], ...], ...]:
+        """Per label, each series' `(name, value, height%)`, for grouped bars."""
+        return tuple(
+            tuple(
+                (d.label, _value(d, index), charts.bar_height(_value(d, index), self.peak))
+                for d in self.shown
+            )
+            for index in range(len(self.labels))
+        )
+
+    @property
+    def segments(self) -> tuple[tuple[str, float, float, str], ...]:
+        """For a doughnut: `(label, value, share%, path)` per label.
+
+        A doughnut shows one series -- the first -- split by label, because
+        that is what a ring can say; two series would be two rings.
+        """
+        first = self.shown[0] if self.shown else Dataset("", ())
+        values = [_value(first, index) for index in range(len(self.labels))]
+        total = sum(values)
+        paths = charts.donut_segments(values)
+        return tuple(
+            (label, value, charts.share(value, total), path)
+            for label, value, path in zip(self.labels, values, paths, strict=True)
+        )
+
+    @property
+    def totals(self) -> tuple[float, ...]:
+        return tuple(_number(sum(d.values)) for d in self.shown)
+
+    def config(self, kind: str) -> str:
+        """The data Chart.js is handed, as the JSON a `data-` attribute carries.
+
+        Data only: colours, fonts and grid come from the page's own theme at the
+        moment the chart is drawn, so a chart follows dark mode and the accent
+        like everything else instead of freezing the colours of the request.
+        """
+        return json.dumps(
+            {
+                "kind": kind,
+                "labels": list(self.labels),
+                "datasets": [
+                    {"label": d.label, "data": [_number(v) for v in d.values]} for d in self.shown
+                ],
+            },
+            separators=(",", ":"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Chart(Widget):
+    """A chart of whatever the project wants to count, in one to four series.
+
+    `data` is a `ChartData`, or a function -- sync or async -- that takes the
+    dashboard's `Context` and returns one::
+
+        async def orders_by_status(ctx: Context) -> ChartData:
+            labels, paid = await ctx.daily(Order, status="paid")
+            _, refunded = await ctx.daily(Order, status="refunded")
+            return ChartData(labels, [Dataset("Paid", paid), Dataset("Refunded", refunded)])
+
+
+        fort.set_dashboard(Chart("Orders", orders_by_status, kind="bar"), Counts())
+
+    Drawn by the server as SVG, like every other card. With
+    `UISettings.chart_library="chartjs"` the same data is drawn by Chart.js
+    instead, and the SVG stays underneath as what a page without script shows.
+    `renderer="svg"` keeps one chart on the server's drawing regardless.
+
+    The cost is whatever `data` costs; `Context.daily` is one query a day and
+    `Context.count` is one.
+    """
+
+    title: str
+    data: Any
+    kind: ChartKind = "line"
+    subtitle: str = ""
+    url: str = ""
+    renderer: Literal["auto", "svg"] = "auto"
+    span: int = HALF
+
+    async def resolve(self, context: Context) -> Card | None:
+        produced = self.data(context) if callable(self.data) else self.data
+        if inspect.isawaitable(produced):
+            produced = await produced
+        if produced is None:
+            return None
+        data = ChartData.of(produced)
+        return Card(
+            template="dashboard/chart.html",
+            context={
+                "title": self.title,
+                "subtitle": self.subtitle,
+                "kind": self.kind,
+                "data": data,
+                "url": self.url,
+                "chartjs": data.config(self.kind) if self.renderer == "auto" else "",
+            },
+            span=self.span,
+        )
+
+
+def _value(dataset: Dataset, index: int) -> float:
+    return _number(dataset.values[index]) if index < len(dataset.values) else 0.0
+
+
+def _number(value: Any) -> float:
+    """A JSON-safe number: Decimals from a money column, None as a gap of zero."""
+    if value is None:
+        return 0
+    number = float(value)
+    return int(number) if number.is_integer() else round(number, 4)
+
+
+def _lookups(spec: ModelSpec, where: Mapping[str, Any]) -> tuple[Filter, ...]:
+    """Django-style keyword lookups, as the filters the adapter understands.
+
+    `status="paid"`, `total__gte=100`, `status__in=("paid", "shipped")`. A
+    field the model does not have is an error naming the ones it does, at the
+    first render, rather than a chart quietly counting the whole table.
+    """
+    names = {f.name for f in spec}
+    filters: list[Filter] = []
+    for key, value in where.items():
+        name, _, op = key.rpartition("__")
+        if not name or op not in FilterOperator.__members__.values():
+            name, op = key, FilterOperator.EXACT.value
+        if name not in names:
+            raise ImproperlyConfigured(
+                f"{spec.verbose_name_plural} has no field {name!r} to count by.",
+                hint=f"Fields available: {', '.join(sorted(names))}.",
+            )
+        filters.append(Filter(name, FilterOperator(op), _as_text(value)))
+    return tuple(filters)
+
+
+def _as_text(value: Any) -> str | tuple[str, ...]:
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return tuple(str(_as_text(item)) for item in value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, enum.Enum):
+        return str(value.value)
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    return str(value)
 
 
 # ---------------------------------------------------------------------------
