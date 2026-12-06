@@ -1,0 +1,58 @@
+{#
+  The notification bell: the unread count, and the newest few behind it.
+
+  A <details>, like the account menu, so it opens and is keyboard reachable
+  with no script; `fastfort.js` only closes it on a click elsewhere. Each
+  entry is a form button rather than a link, because opening one marks it
+  read, and a GET that changes state is one a prefetcher would fire by itself.
+#}
+{% set unread = inbox.unread if inbox else 0 %}
+<details class="ff-bell" data-ff-bell>
+  <summary
+    class="ff-btn ff-btn--ghost ff-btn--icon ff-btn--sm"
+    aria-label="{{ _("Notifications") }}{% if unread %} · {{ _("{count} unread", count=unread) }}{% endif %}"
+  >
+    {{ ff_icon("bell", size=18) }}
+    {% if unread %}
+      <span class="ff-bell__count" aria-hidden="true">{{ unread if unread < 100 else "99+" }}</span>
+    {% endif %}
+  </summary>
+
+  <div class="ff-bell__panel">
+    <div class="ff-bell__head">
+      <span class="ff-bell__title">{{ _("Notifications") }}</span>
+      {% if unread %}
+        <form method="post" action="{{ notifications_url }}/read">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+          <input type="hidden" name="next" value="{{ current_path }}" />
+          <button class="ff-link ff-bell__clear" type="submit">{{ _("Mark all as read") }}</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if inbox and inbox.recent %}
+      <ul class="ff-bell__list">
+        {% for note in inbox.recent %}
+          <li>
+            <form method="post" action="{{ notifications_url }}/{{ note.id }}/open">
+              <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+              <button class="ff-note ff-note--{{ note.level }}" type="submit">
+                <span class="ff-note__dot" aria-hidden="true"></span>
+                <span class="ff-note__text">
+                  <span class="ff-note__title">{{ note.title }}</span>
+                  {% if note.created_at %}
+                    <time class="ff-note__time" datetime="{{ note.created_at.isoformat() }}">{{ note.created_at|ff_display }}</time>
+                  {% endif %}
+                </span>
+              </button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="ff-bell__empty">{{ _("You're all caught up") }}</p>
+    {% endif %}
+
+    <a class="ff-bell__all" href="{{ notifications_url }}">{{ _("View all") }}</a>
+  </div>
+</details>

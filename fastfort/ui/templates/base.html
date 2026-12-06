@@ -234,6 +234,10 @@
 
         {% block topbar_actions %}{% endblock %}
 
+        {% if notifications_url %}
+          {% include "_bell.html" %}
+        {% endif %}
+
         <button
           class="ff-btn ff-btn--ghost ff-btn--icon ff-btn--sm ff-js-only"
           type="button"

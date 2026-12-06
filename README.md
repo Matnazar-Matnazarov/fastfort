@@ -205,6 +205,7 @@ up; each is what `pip install fastfort` renders.
 | 📝 **Rich text, without bundling an editor** | `ui={"richtext_url": …, "richtext_editor": "ckeditor5"}` and every `richtext` field is CKEditor 5 (or TinyMCE), started by FastFort under its own strict CSP and drawn in the admin's palette, dark mode included. The textarea underneath stays what submits |
 | 🗑 **Deletes you can trust** | The confirmation counts what actually goes: rows that cascade, rows kept with the link cleared, and rows that block the delete outright — refused with a sentence instead of a constraint violation |
 | 🎨 **A UI you will not want to replace** | Light and dark themes, brand colour from a single setting, ⌘K command palette, full keyboard navigation, real mobile layout |
+| 🔔 **Notifications** | `fort.enable_notifications(Notification)`, then `await fort.notify(user, "Export ready", url=…, level="success")` from a job, a webhook or an action. A bell in the top bar with the unread count and the newest few; opening one marks it read and follows it, and a page keeps the history. No script needed, no polling, one query per page — and a link can only point back into your own site |
 | 📱 **Two-step sign-in** | Add a nullable `totp_secret` column to your user model and every account can turn on TOTP from *Your account* — a QR code for any authenticator app (with `fastfort[totp]`), the key printed beside it, a code required after the password. Codes are good once, wrong ones count against the lockout, and the token API asks for the code too. `fastfort reset-two-factor` for the lost phone. Standard library only |
 | 🔐 **Production-grade auth** | Argon2id hashing, session cookies invalidated by a password change, login lockout with a growing delay, CSRF on every form, and a CSP that starts at `default-src 'none'` |
 | 🎫 **A token API in one setting** | `auth={"api_enabled": True}` mounts `/auth/token`, `/refresh`, `/logout` and `/me` in OAuth 2's shapes. Refresh rotation with reuse detection: a token presented twice revokes the whole family. A refresh is refused once the account is deactivated, deleted or has a new password, and no chain outlives `refresh_token_max_age`. `bearer_user(fort)` is a `Depends` for your own routes, and it hands them the user *row* |
@@ -271,7 +272,7 @@ place; it never owns them.
 field-level permissions are the largest gap, and on the roadmap with the one
 rule they must follow: `FieldSpec.editable` becoming role-aware, never a second
 flag beside it. **Impersonation** is next; the audit log it depends on has
-shipped, and so has two-step sign-in. See [ROADMAP.md](ROADMAP.md) for the order and the
+shipped, and so have two-step sign-in and notifications. See [ROADMAP.md](ROADMAP.md) for the order and the
 reasoning.
 
 The audit log records what the *admin* writes. A change your application makes

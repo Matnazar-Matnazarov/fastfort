@@ -1,0 +1,62 @@
+{#
+  Everything the bell has held for this account, newest first, read or not.
+
+  Not a list view: there is nothing to sort or filter by that the bell does not
+  already order, and a project wanting a table of them can register the model.
+#}
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="ff-page-header">
+    <div class="ff-page-header__text">
+      <h1 class="ff-h1">{{ _("Notifications") }}</h1>
+      <p class="ff-muted ff-mt-2">
+        {% if inbox and inbox.unread %}
+          {{ _("{count} unread", count=inbox.unread) }}
+        {% else %}
+          {{ _("You're all caught up") }}
+        {% endif %}
+      </p>
+    </div>
+    {% if inbox and inbox.unread %}
+      <form method="post" action="{{ notifications_url }}/read">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+        <button class="ff-btn ff-btn--sm" type="submit">
+          {{ ff_icon("check", size=14) }}
+          {{ _("Mark all as read") }}
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  {% if notes %}
+    <ul class="ff-card ff-notes">
+      {% for note in notes %}
+        <li class="ff-notes__item{{ ' is-read' if note.read }}">
+          <form method="post" action="{{ notifications_url }}/{{ note.id }}/open">
+            <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}" />
+            <button class="ff-note ff-note--{{ note.level }}" type="submit">
+              <span class="ff-note__dot" aria-hidden="true"></span>
+              <span class="ff-note__text">
+                <span class="ff-note__title">{{ note.title }}</span>
+                {% if note.body %}
+                  <span class="ff-note__body">{{ note.body }}</span>
+                {% endif %}
+                {% if note.created_at %}
+                  <time class="ff-note__time" datetime="{{ note.created_at.isoformat() }}">{{ note.created_at|ff_display }}</time>
+                {% endif %}
+              </span>
+            </button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="ff-card">
+      <div class="ff-empty">
+        <div class="ff-empty__icon" aria-hidden="true">{{ ff_icon("bell", size=20) }}</div>
+        <div class="ff-empty__title">{{ _("No notifications yet") }}</div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

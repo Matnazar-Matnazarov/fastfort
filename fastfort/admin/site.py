@@ -71,6 +71,7 @@ from .inlines import (
     build_inline_set,
 )
 from .messages import Message, MessageLevel, Messages
+from .notifications import load_inbox, register_notification_routes
 from .options import DELETE_ACTION, EDIT_ACTION, RESTORE_ACTION, ModelAdmin
 from .protection import AccountGuard
 from .security import LANGUAGE_COOKIE, make_guard, safe_next_url, set_csrf_cookie
@@ -306,6 +307,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
             # admin to render a number nobody navigates by.
             "favorites_url": f"{admin_url}/favorites" if fort.favorites is not None else None,
             "favorites_current": request.url.path.rstrip("/") == f"{admin_url}/favorites",
+            # The bell, when notifications are on: `load_inbox` fetched it after
+            # the gate, so this stays a plain read of the scope.
+            "notifications_url": (
+                f"{admin_url}/notifications" if fort.notifications is not None else None
+            ),
+            "inbox": request.scope.get("fastfort_inbox"),
             "activity_url": f"{admin_url}/activity" if fort.audit_log is not None else None,
             "activity_current": request.url.path.rstrip("/") == f"{admin_url}/activity",
             "nav": _navigation(fort, list_url),
@@ -343,7 +350,12 @@ def build_admin_router(fort: FastFort) -> APIRouter:
     #: inside each view, because a view that forgets to check looks exactly like
     #: one that decided not to.
     router = APIRouter(
-        tags=["fastfort-admin"], dependencies=[Depends(_remember(make_guard(auth, settings), auth))]
+        tags=["fastfort-admin"],
+        dependencies=[
+            Depends(_remember(make_guard(auth, settings), auth)),
+            # After the gate, which is what puts the user on the scope.
+            Depends(load_inbox(fort)),
+        ],
     )
 
     def _popup_result(
@@ -594,19 +606,18 @@ def build_admin_router(fort: FastFort) -> APIRouter:
 
     # Before every `/{model_key}/` route, so a model keyed "account" cannot
     # shadow it -- see `register_account_routes`.
-    register_account_routes(
-        router,
-        AccountViews(
-            fort=fort,
-            auth=auth,
-            notices=notices,
-            base_context=base_context,
-            page=page,
-            redirect=redirect,
-            verify_csrf=verify_csrf,
-            translator_for=translator_for,
-        ),
+    shell = AccountViews(
+        fort=fort,
+        auth=auth,
+        notices=notices,
+        base_context=base_context,
+        page=page,
+        redirect=redirect,
+        verify_csrf=verify_csrf,
+        translator_for=translator_for,
     )
+    register_account_routes(router, shell)
+    register_notification_routes(router, shell)
 
     # -- dashboard ----------------------------------------------------------
 

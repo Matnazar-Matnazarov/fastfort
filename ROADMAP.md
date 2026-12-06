@@ -25,8 +25,9 @@ Django conveniences that were missing from the form and the list — *Save and
 add another*, *Save and return to list*, `save_as`, `save_on_top`,
 `date_hierarchy`, `prepopulated_fields` and `empty_value_display`.
 
-What is left of Tier 3 is TOTP (3.3), impersonation (3.4) and the
-notification centre (3.5). The audit log 3.4 was waiting for now exists.
+What is left of Tier 3 is impersonation (3.4); TOTP (3.3) shipped in 1.3.3
+and the notification centre (3.5) in 1.3.5. The audit log 3.4 was waiting for
+now exists.
 
 `fastfort/contrib/` now holds the audit log. Rate limiting lives in `auth/`,
 soft delete in `admin/`.
@@ -237,12 +238,13 @@ back, for reproducing a support report. Fits as a fifth setting in
 lets the admin do to an account. Must be logged, so it wants 3.2 first, and
 must never allow impersonating a superuser from a lower-privileged account.
 
-### 3.5 Notification centre
+### ~~3.5 Notification centre~~ — **shipped** in 1.3.5
 
-A bell with unread state and a dismissible list. Idiomatic here: the server
-renders it `hidden` and a `:root:not([data-ff-js])` rule unfolds it inline
-without script, which is the pattern the filter panel and export menu already
-use.
+~~A bell with unread state and a dismissible list.~~ `fort.enable_notifications(...)`
+and `await fort.notify(user, title, url=..., level=...)` from anywhere in the
+application. The bell is a `<details>` like the account menu, so it needs no
+script at all rather than a hidden panel unfolded by a rule; opening an entry
+is a form post, because it marks it read. One query per page, and no polling.
 
 ---
 
@@ -300,7 +302,8 @@ Not scheduled. Listed so the reasoning is on record.
 | ~~1.0~~ | ~~Stability promise~~ — **shipped**; TOTP and impersonation moved past it rather than holding it back |
 | ~~1.1~~ | ~~Django's save buttons, `save_as`, `save_on_top`, `date_hierarchy`, `prepopulated_fields`, `empty_value_display`~~ — **shipped** |
 | ~~1.3.3~~ | ~~TOTP two-factor sign-in (3.3)~~ — **shipped** |
-| 1.3 | Impersonation (3.4), notification centre (3.5) |
+| ~~1.3.5~~ | ~~Notification centre (3.5)~~ — **shipped** |
+| 1.3 | Impersonation (3.4) |
 
 `fieldsets` leads because `inlines` renders better on top of it, and because it
 is the smallest change that visibly improves every existing form.

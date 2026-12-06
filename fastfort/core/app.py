@@ -63,6 +63,9 @@ class FastFort:
         self._api_tokens: Any = None
         #: Set by `enable_favorites`. `None` means no star is drawn anywhere.
         self._favorites: Any = None
+        #: Set by `enable_notifications`. `None` means no bell, and no query
+        #: for one on any page.
+        self._notifications: Any = None
         #: Set by `enable_audit_log`. `None` means no History link and no
         #: Activity page.
         self._audit_log: Any = None
@@ -355,6 +358,60 @@ class FastFort:
     def favorites(self) -> Any:
         """The favorites service, or `None` until `enable_favorites` is called."""
         return self._favorites
+
+    def enable_notifications(self, model: type) -> Any:
+        """Put a bell in the top bar, backed by a table the project owns::
+
+            from fastfort.orm.sqlalchemy import NotificationMixin
+
+            class Notification(NotificationMixin, Base):
+                __tablename__ = "admin_notification"
+
+            fort.enable_notifications(Notification)
+
+        Then send from anywhere with `await fort.notify(...)`. The bell shows
+        the unread count and the newest few; opening one marks it read and
+        follows its link. It costs one query per admin page -- see
+        `auth/notifications.py`.
+        """
+        from fastfort.auth.notifications import Notifications
+
+        notifications = Notifications(self, model)
+        notifications.check()
+        self._notifications = notifications
+        return notifications
+
+    @property
+    def notifications(self) -> Any:
+        """The notifications service, or `None` until `enable_notifications`."""
+        return self._notifications
+
+    async def notify(
+        self,
+        to: Any,
+        title: str,
+        *,
+        body: str = "",
+        url: str = "",
+        level: str = "info",
+    ) -> int:
+        """Ring the bell of one account, or of several::
+
+            await fort.notify(user, "Export ready", url="/admin/exports/42")
+            await fort.notify(admins, "Payment failed", level="error", body=reason)
+
+        `to` is a user object, a primary key, or an iterable of either. The
+        title is what the bell shows; `body` is for the notifications page.
+        `level` is `info`, `success`, `warning` or `error`. Returns how many
+        accounts were notified.
+        """
+        if self._notifications is None:
+            raise ConfigurationError(
+                "fort.notify() was called but notifications are not enabled.",
+                hint="Call fort.enable_notifications(Notification) at start-up.",
+            )
+        sent: int = await self._notifications.send(to, title, body=body, url=url, level=level)
+        return sent
 
     def enable_audit_log(self, model: type) -> Any:
         """Record every create, change and delete the admin makes::

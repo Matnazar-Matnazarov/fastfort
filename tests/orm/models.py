@@ -20,6 +20,7 @@ from fastfort.orm.sqlalchemy import (
     ApiTokenMixin,
     AuditEntryMixin,
     FavoriteMixin,
+    NotificationMixin,
     SignInRecordMixin,
 )
 
@@ -222,3 +223,10 @@ class AuditEntry(AuditEntryMixin, Base):
     indexes are created on every engine the suite runs against."""
 
     __tablename__ = "audit_entry"
+
+
+class Notification(NotificationMixin, Base):
+    """Where `fort.notify(...)` writes. From the shipped mixin, so the index it
+    declares is created on every engine the suite runs against."""
+
+    __tablename__ = "notification"

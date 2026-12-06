@@ -363,14 +363,17 @@
 
   /* <details> closes on its own summary but not on a click elsewhere, which
    * leaves a menu hanging open behind whatever the person went on to do. */
+  // The account card and the notification bell: both <details>, both left
+  // hanging open by a click elsewhere, and opening one closes the other.
+  const DISCLOSURE = "details[data-ff-account], details[data-ff-bell]";
   const closeDetailsMenus = (except) => {
-    for (const menu of document.querySelectorAll("details[data-ff-account][open]")) {
-      if (menu !== except) menu.open = false;
+    for (const menu of document.querySelectorAll(DISCLOSURE)) {
+      if (menu !== except && menu.open) menu.open = false;
     }
   };
 
   document.addEventListener("click", (event) => {
-    closeDetailsMenus(event.target.closest("details[data-ff-account]"));
+    closeDetailsMenus(event.target.closest(DISCLOSURE));
   });
 
   // --- Dropdown menus ------------------------------------------------------
