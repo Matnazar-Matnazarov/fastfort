@@ -10,6 +10,30 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-07
+
+A bell in the top bar, for what the application wants somebody to know.
+
+### Added
+
+- **Notifications.** `fort.enable_notifications(Notification)`, with the
+  model declared from the new `NotificationMixin`, and then
+  `await fort.notify(to, title, body=, url=, level=)` from anywhere — a
+  background job, a webhook, a `ModelAdmin` action. `to` is a user, a primary
+  key, or several of either; one row per recipient, written in one
+  transaction.
+  - A bell in the top bar with the unread count and the newest six. It is a
+    `<details>`, so it works with JavaScript off.
+  - Opening one marks it read and follows its `url`, which must be a path on
+    this site: a notification built from user-supplied text cannot become an
+    open redirect.
+  - `/admin/notifications` keeps the history, read ones quieter, with *Mark
+    all as read*.
+  - Somebody else's notification is a 404, never a 403.
+  - One query per admin page while enabled, none for form posts, and nothing
+    polls.
+- `NotificationMixin` is exported from `fastfort.orm.sqlalchemy`.
+
 ## [1.3.4] - 2026-12-02
 
 Charts of a project's own numbers, and Chart.js for those who want it.
@@ -1841,7 +1865,8 @@ The first release. Everything below is new, because there was nothing before it.
   installed environment, so the unpublished project itself is not treated as an
   unauditable dependency.
 
-[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.4...HEAD
+[Unreleased]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.5...HEAD
+[1.3.5]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.4...v1.3.5
 [1.3.4]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/Matnazar-Matnazarov/fastfort/compare/v1.3.1...v1.3.2
