@@ -10,6 +10,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- `safe_next_url` refuses a candidate with a backslash or a control
+  character. A browser strips tab, CR and LF and reads `\` as `/`, so
+  `/<TAB>\\evil.com` arrived as `//evil.com`. The admin's own redirects were
+  protected by Starlette percent-encoding `Location`; other callers were not.
+
+### Fixed
+
+- TOTP: a code typed in any decimal digits, such as Arabic-Indic `١٢٣٤٥٦`,
+  is read as the same code. It used to fail with a `TypeError` that `verify`
+  reported as a wrong code. `²` is no longer kept as a digit.
+
+### Changed
+
+- CI jobs get a read-only token by default, and every action is pinned to a
+  commit SHA.
+
 ## [1.3.5] - 2026-12-07
 
 A bell in the top bar, for what the application wants somebody to know.

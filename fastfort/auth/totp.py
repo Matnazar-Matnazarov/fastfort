@@ -31,6 +31,7 @@ import hmac
 import secrets
 import struct
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlencode
 
@@ -79,8 +80,15 @@ def normalise_code(code: str) -> str:
 
     Authenticators show "123 456"; a code pasted from one keeps the space.
     Rejecting it would be correct and useless.
+
+    Every decimal digit is read as the one it means, so "١٢٣٤٥٦" from an Arabic
+    keyboard is 123456. Up to 1.3.5 this kept anything `isdigit()` accepted and
+    compared it as typed: the Arabic-Indic digits failed `compare_digest` with a
+    TypeError, which `verify` reads as a wrong code -- so a right code typed on
+    the keyboard of one of the admin's own languages could never sign in. And
+    `isdigit()` also admits "²", which is a digit to Unicode and no number.
     """
-    return "".join(ch for ch in code if ch.isdigit())
+    return "".join(str(unicodedata.decimal(ch)) for ch in code if ch.isdecimal())
 
 
 def verify(secret: str, code: str, *, now: float | None = None, drift: int = 1) -> int | None:

@@ -72,6 +72,15 @@ def safe_next_url(candidate: str | None, *, fallback: str) -> str:
         return fallback
     if candidate.startswith("//") or candidate.startswith("/\\"):
         return fallback
+    # A browser deletes tab, CR and LF from a URL before it parses one, and reads
+    # a backslash as a slash. So `/<TAB>\\evil.com` passes every check below --
+    # Python sees a path -- and arrives as `//evil.com`, another host. Up to
+    # 1.3.5 it was returned as it came. The admin's own redirects were saved by
+    # Starlette percent-encoding the Location header, but this is a public
+    # function, and an `href` or another framework's redirect encodes nothing.
+    # No path this admin builds needs either, so their presence is the refusal.
+    if "\\" in candidate or any(ord(char) < 0x20 or ord(char) == 0x7F for char in candidate):
+        return fallback
 
     parsed = urlparse(candidate)
     if parsed.scheme or parsed.netloc:

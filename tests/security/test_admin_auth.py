@@ -430,6 +430,26 @@ async def test_a_hostile_next_url_is_discarded(client: httpx.AsyncClient, hostil
 
 
 @pytest.mark.parametrize(
+    "hostile",
+    [
+        "/\t\\evil.example.com",
+        "/\r\\evil.example.com",
+        "/\n\\evil.example.com",
+        "/\x00/evil.example.com",
+        "/admin/\\..\\\\evil.example.com",
+    ],
+)
+def test_a_next_url_a_browser_would_reread_as_another_host_is_discarded(hostile: str) -> None:
+    """A browser strips tab and newline from a URL and reads `\\` as `/`.
+
+    `/<TAB>\\evil.example.com` is a path to Python and `//evil.example.com` to
+    Chrome. The admin's own redirects percent-encode it on the way out, but the
+    function is public, and an `href` encodes nothing.
+    """
+    assert safe_next_url(hostile, fallback="/admin/") == "/admin/"
+
+
+@pytest.mark.parametrize(
     ("candidate", "expected"),
     [
         ("/admin/shop.product/", "/admin/shop.product/"),
